@@ -532,6 +532,9 @@ const clampPitch = p => Math.min(1.45, Math.max(-0.15, p));
 
 cv.addEventListener("pointerdown", e => {
   cv.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  // dokunma/tiklama mi, surukleme mi? (tek parmak, kisa, neredeyse hareketsiz)
+  if (pointers.size === 1) gesture = {x: e.clientX, y: e.clientY, t: performance.now(), tap: true};
+  else if (gesture) gesture.tap = false;   // iki parmak = yakinlastirma, dokunma sayilmaz
   dragging = true; cv.classList.add("drag"); cam.vy = cam.vp = 0; lastInput = performance.now();
   if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom0 = cam.zoom; }
 });
@@ -544,31 +547,36 @@ cv.addEventListener("pointermove", e => {
     cam.zoom = Math.min(3, Math.max(0.4, zoom0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / (pinch0 || 1)));
     return;
   }
+  if (gesture && Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 8) gesture.tap = false;
   const dx = e.clientX - px, dy = e.clientY - py;
   cam.yaw -= dx * 0.008; cam.pitch = clampPitch(cam.pitch + dy * 0.006);
   cam.vy = -dx * 0.008; cam.vp = dy * 0.006;
 });
-const up = e => { pointers.delete(e.pointerId); if (!pointers.size) { dragging = false; cv.classList.remove("drag"); } };
+let gesture = null, tapTimer = 0, lastTapAt = 0;
+const resetCam = () => { cam.yaw = YAW0; cam.pitch = PITCH0; cam.zoom = 1; cam.vy = cam.vp = 0; };
+const up = e => {
+  pointers.delete(e.pointerId);
+  if (pointers.size) return;
+  dragging = false; cv.classList.remove("drag");
+  const g = gesture; gesture = null;
+  if (!g || !g.tap || e.type === "pointercancel" || performance.now() - g.t > 300) return;
+  // tek dokunma/tiklama: durdur-devam; hizli ikinci dokunma: kamerayi sifirla
+  const now = performance.now();
+  if (now - lastTapAt < 320) { clearTimeout(tapTimer); lastTapAt = 0; resetCam(); }
+  else { lastTapAt = now; tapTimer = setTimeout(togglePause, 320); }
+};
 cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
 addEventListener("wheel", e => { e.preventDefault(); cam.zoom = Math.min(3, Math.max(0.4, cam.zoom * Math.exp(-e.deltaY * 0.0012))); lastInput = performance.now(); }, {passive: false});
-cv.addEventListener("dblclick", () => { cam.yaw = YAW0; cam.pitch = PITCH0; cam.zoom = 1; cam.vy = cam.vp = 0; });
+
 // alt bilgi: dokunmatik cihazda mobil, fareli cihazda bilgisayar komutlari
 const hint = document.getElementById("hint");
 const HINTS = {
-  touch: "parmakla kaydır: döndür · iki parmak: yakınlaş · çift dokun: sıfırla",
-  mouse: "sürükle: döndür · tekerlek: yakınlaş · çift tık: sıfırla · boşluk: durdur",
+  touch: "kaydır: döndür · iki parmak: yakınlaş · dokun: durdur · çift dokun: sıfırla",
+  mouse: "sürükle: döndür · tekerlek: yakınlaş · tıkla: durdur · çift tık: sıfırla",
 };
 const setHint = mode => { hint.textContent = HINTS[mode]; };
 setHint(matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches ? "touch" : "mouse");
 addEventListener("pointerdown", e => setHint(e.pointerType === "touch" || e.pointerType === "pen" ? "touch" : "mouse"), true);
-// dokunmatikte cift dokunma ile sifirlama
-let lastTap = 0;
-cv.addEventListener("pointerup", e => {
-  if (e.pointerType !== "touch") return;
-  const now = performance.now();
-  if (now - lastTap < 300) { cam.yaw = YAW0; cam.pitch = PITCH0; cam.zoom = 1; cam.vy = cam.vp = 0; lastTap = 0; }
-  else lastTap = now;
-});
 const pp = document.getElementById("pp");
 const togglePause = () => { paused = !paused; pp.textContent = paused ? "▶" : "❚❚"; };
 pp.addEventListener("click", togglePause);
