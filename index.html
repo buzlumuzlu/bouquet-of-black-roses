@@ -8,11 +8,11 @@
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%;margin:0}
+html,body{height:100%;margin:0;overscroll-behavior:none}
 body{background:#000;color:#a8979f;font:14px/1.4 Georgia,serif;overflow:hidden;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{display:block;cursor:grab;image-rendering:pixelated}
 canvas.drag{cursor:grabbing}
-#hint{position:fixed;left:0;right:0;bottom:14px;margin:0;text-align:center;font-style:italic;opacity:.6;transition:opacity 1.2s;pointer-events:none;padding:0 12px}
+#hint{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));font-size:clamp(11px,3.2vw,14px);margin:0;text-align:center;font-style:italic;opacity:.6;transition:opacity 1.2s;pointer-events:none;padding:0 12px}
 body.idle #hint,body.idle button{opacity:0}
 button{position:fixed;top:12px;width:44px;height:44px;border:1px solid #3a2a33;border-radius:50%;background:#0b0709;color:#b9a9b2;font-size:17px;cursor:pointer;opacity:.6;transition:opacity 1.2s}
 button:hover,button:focus-visible{opacity:1;outline:none;border-color:#8a5a70}
@@ -23,7 +23,7 @@ button:hover,button:focus-visible{opacity:1;outline:none;border-color:#8a5a70}
 <body>
 <canvas id="c" aria-label="Fareyle döndürülebilen 3D siyah gül ve lilyum buketi"></canvas>
 <p id="load">buket hazırlanıyor…</p>
-<p id="hint">sürükle: döndür · tekerlek: yakınlaş · çift tık: sıfırla · boşluk: durdur</p>
+<p id="hint">sürükle: döndür · tekerlek / iki parmak: yakınlaş · çift tık: sıfırla</p>
 <button id="pp" type="button" aria-label="Durdur / devam">❚❚</button>
 <button id="fs" type="button" aria-label="Tam ekran">⤢</button>
 <script>
@@ -347,8 +347,8 @@ class Bouquet {
 class Renderer {
   constructor(canvas) { this.cv = canvas; this.ctx = canvas.getContext("2d"); this.resize(); }
   resize() {
-    const W = innerWidth, H = innerHeight;
-    const fs = Math.max(6, Math.min(12, Math.round(Math.min(W, H) / 112)));
+    const W = Math.round(visualViewport ? visualViewport.width : innerWidth), H = Math.round(visualViewport ? visualViewport.height : innerHeight);
+    const fs = Math.max(5, Math.min(12, Math.round(Math.min(W, H) / 112)));
     const m = document.createElement("canvas").getContext("2d");
     const font = `bold ${fs}px Consolas, "DejaVu Sans Mono", Menlo, "Courier New", monospace`;
     m.font = font;
@@ -420,7 +420,7 @@ class Renderer {
     // z-buffer: cicek katmani + kagit katmani
     const {zb, gr, ag, mg, fg, pz, pg, pa} = this;
     zb.fill(Infinity); pz.fill(Infinity);
-    const K = ZOOM * rows * zoom, asp = ch / cw;
+    const asp = ch / cw, K = ZOOM * Math.min(rows, cols / asp) * zoom;   // dar (dikey) ekranlarda genislige sigdir
     for (const B of parts) {
       const {P, N, ao, alpha, part, mat} = B;
       for (let i = 0; i < alpha.length; i++) {
