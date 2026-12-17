@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Siyah gül buketi 3D</title>
+<meta name="claude:search" content="Tarayıcıda gerçek zamanlı çizilen, ASCII karakterlerden oluşan 3D siyah gül ve lilyum buketi. Fareyle sürükleyerek döndürülür, tekerlekle yakınlaştırılır; buket parçacıklardan oluşup açar, yarı saydam kağıda sarılır ve kor gibi parçacıklara dağılıp kesintisiz döngüde yeniden başlar. Karanlık, tam ekran bir ASCII art / generative art sahnesi.">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#000;color:#a8979f;font:14px/1.4 Georgia,serif;overflow:hidden;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;cursor:grab;image-rendering:pixelated}
+canvas.drag{cursor:grabbing}
+#hint{position:fixed;left:0;right:0;bottom:14px;margin:0;text-align:center;font-style:italic;opacity:.6;transition:opacity 1.2s;pointer-events:none;padding:0 12px}
+body.idle #hint,body.idle button{opacity:0}
+button{position:fixed;top:12px;width:44px;height:44px;border:1px solid #3a2a33;border-radius:50%;background:#0b0709;color:#b9a9b2;font-size:17px;cursor:pointer;opacity:.6;transition:opacity 1.2s}
+button:hover,button:focus-visible{opacity:1;outline:none;border-color:#8a5a70}
+#fs{right:12px}#pp{right:64px}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-style:italic;opacity:.7;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Fareyle döndürülebilen 3D siyah gül ve lilyum buketi"></canvas>
+<p id="load">buket hazırlanıyor…</p>
+<p id="hint">sürükle: döndür · tekerlek: yakınlaş · çift tık: sıfırla · boşluk: durdur</p>
+<button id="pp" type="button" aria-label="Durdur / devam">❚❚</button>
+<button id="fs" type="button" aria-label="Tam ekran">⤢</button>
+<script>
+{
+// ---------------------------------------------------------------- ayarlar
+const CHARS = " .:-=+*xoX#%&@";
+const CELL_FILL = 0.18, EXPOSURE = 1.75, SHADOW = 0.55, PAPER_ALPHA = 0.28;
+const RING1 = 6, RING2 = 11, ROSE_SIZE = 0.58, LILY_SIZE = 0.62;
+const LILIES = {"1,1": 2, "1,4": 1, "2,0": 1, "2,4": 2, "2,7": 1};   // 1 siyah, 2 pembe
+const ZOOM = 0.27, PITCH0 = 0.62, YAW0 = 0.6;
+const PERIOD = 15, FIRST_BUD = 2.4, SPREAD = 2.4, T_HOLD_END = 11.5, LIFE_IN = 1.6, LIFE_OUT = 2.2;
+const LEVELS = 48;
+
+const PAL = [
+  [[0,4,2,4],[.25,26,16,21],[.45,55,34,44],[.65,95,64,78],[.82,132,104,116],[1,196,186,192]],      // 0 gul
+  [[0,4,2,5],[.25,22,12,27],[.45,46,26,56],[.65,80,52,94],[.82,126,100,140],[1,186,176,198]],      // 1 siyah lilyum
+  [[0,6,2,4],[.25,42,16,27],[.45,88,38,58],[.65,142,72,98],[.82,190,120,146],[1,232,196,210]],     // 2 pembe lilyum
+  [[0,6,6,7],[.3,40,38,43],[.55,92,89,96],[.8,160,156,165],[1,222,218,226]],                      // 3 kagit
+  [[0,2,4,3],[.4,14,24,18],[.7,34,52,40],[1,100,122,106]],                                        // 4 sap
+  [[0,8,1,3],[.25,60,4,12],[.45,125,8,24],[.65,185,20,38],[.82,235,70,85],[1,255,205,210]],       // 5 kor
+];
+// 256 basamakli renk tablolari
+const LUT = PAL.map(p => {
+  const t = new Uint8Array(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const g = i / 255; let k = 0;
+    while (k < p.length - 2 && g > p[k + 1][0]) k++;
+    const a = p[k], b = p[k + 1], f = Math.min(1, Math.max(0, (g - a[0]) / (b[0] - a[0])));
+    for (let c = 0; c < 3; c++) t[i * 3 + c] = Math.round(a[c + 1] + (b[c + 1] - a[c + 1]) * f);
+  }
+  return t;
+});
+
+// ---------------------------------------------------------------- yardimcilar
+const smooth = x => (x = x < 0 ? 0 : x > 1 ? 1 : x, x * x * (3 - 2 * x));
+const organic = x => 1 - Math.pow(1 - smooth(x), 2.2);
+function makeRng(seed) {
+  let s = seed >>> 0;
+  const r = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  r.normal = (m = 0, sd = 1) => m + sd * Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
+  r.uniform = (a, b) => a + (b - a) * r();
+  return r;
+}
+// izgara yuzeyi icin normaller (np.gradient + capraz carpim)
+function gridNormals(P, nA, nB, swap, N, off) {
+  for (let a = 0; a < nA; a++) for (let b = 0; b < nB; b++) {
+    const i = a * nB + b;
+    const a0 = a > 0 ? a - 1 : a, a1 = a < nA - 1 ? a + 1 : a, b0 = b > 0 ? b - 1 : b, b1 = b < nB - 1 ? b + 1 : b;
+    const ia0 = (a0 * nB + b) * 3, ia1 = (a1 * nB + b) * 3, ib0 = (a * nB + b0) * 3, ib1 = (a * nB + b1) * 3;
+    let ax = P[ia1] - P[ia0], ay = P[ia1 + 1] - P[ia0 + 1], az = P[ia1 + 2] - P[ia0 + 2];
+    let bx = P[ib1] - P[ib0], by = P[ib1 + 1] - P[ib0 + 1], bz = P[ib1 + 2] - P[ib0 + 2];
+    if (swap) { [ax, bx] = [bx, ax]; [ay, by] = [by, ay]; [az, bz] = [bz, az]; }
+    let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    const l = Math.hypot(nx, ny, nz) + 1e-9, o = (off + i) * 3;
+    N[o] = nx / l; N[o + 1] = ny / l; N[o + 2] = nz / l;
+  }
+}
+
+// ---------------------------------------------------------------- gul
+class Rose {
+  constructor(nx = 16, nt = 720) {
+    this.nx = nx; this.nt = nt; this.n = nx * nt;
+    const n = this.n;
+    this.X = new Float32Array(n); this.T = new Float32Array(n); this.wave = new Float32Array(n);
+    this.shape = new Float32Array(n); this.edge = new Float32Array(n); this.inner = new Float32Array(n);
+    this.bo = new Float32Array(n); this.tone = new Float32Array(n);
+    const T0 = 4 * Math.PI, T1 = 24 * Math.PI;
+    for (let it = 0; it < nt; it++) for (let ix = 0; ix < nx; ix++) {
+      const i = it * nx + ix, T = T0 + (T1 - T0) * it / (nt - 1), X = ix / (nx - 1);
+      const m = ((3.6 * T) % (2 * Math.PI)) / Math.PI, pid = Math.floor(3.6 * T / (2 * Math.PI));
+      this.X[i] = X; this.T[i] = T; this.wave[i] = Math.sin(15 * T) / 150;
+      this.shape[i] = 1 - Math.pow(1 - m, 4) / 2; this.edge[i] = Math.pow(Math.abs(1 - m), 4);
+      this.inner[i] = (T - T0) / (T1 - T0); this.bo[i] = Math.exp(-T / (8 * Math.PI));
+      this.tone[i] = 0.88 + 0.24 * ((pid * 0.618) % 1);
+    }
+  }
+  build(b) {
+    const n = this.n, P = new Float32Array(n * 3), N = new Float32Array(n * 3), ao = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const X = this.X[i], T = this.T[i];
+      const lag = smooth(b * 1.35 - 0.35 * this.inner[i]);
+      const p = Math.PI / 2 * this.bo[i] * (0.20 + 0.70 * lag), sp = Math.sin(p), cp = Math.cos(p);
+      const u = this.shape[i] + this.wave[i] * (0.3 + 0.7 * b);
+      const y = (1.6 + 0.4 * b) * (X * X - X) ** 2 * sp;
+      const r = u * (X * sp + y * cp);
+      P[i * 3] = r * Math.cos(T); P[i * 3 + 1] = r * Math.sin(T); P[i * 3 + 2] = u * (X * cp - y * sp);
+      let a = (0.30 + 0.70 * X ** 0.8) * (1 - 0.70 * this.inner[i] ** 1.2);
+      a *= 1 - 0.75 * this.edge[i] * (X < 0.97 ? 1 : 0);
+      ao[i] = a * (X > 0.94 ? 1.15 : 1) * this.tone[i];
+    }
+    gridNormals(P, this.nt, this.nx, true, N, 0);
+    return {P, N, ao};
+  }
+}
+
+// ---------------------------------------------------------------- lilyum
+class Lily {
+  constructor(ns = 64, nw = 14) {
+    this.ns = ns; this.nw = nw;
+    const r = makeRng(3);
+    this.spots = new Float32Array(ns * nw);
+    for (let a = 0; a < ns; a++) for (let b = 0; b < nw; b++) {
+      const S = a / (ns - 1), W = -1 + 2 * b / (nw - 1);
+      this.spots[a * nw + b] = (r() < 0.07 && S > 0.12 && S < 0.55 && Math.abs(W) < 0.7) ? 1 : 0;
+    }
+    this.petal = ns * nw; this.n = 6 * this.petal + 7 * (40 + 25);
+  }
+  build(b) {
+    const {ns, nw} = this, n = this.n, P = new Float32Array(n * 3), N = new Float32Array(n * 3), ao = new Float32Array(n);
+    const ds = 1 / (ns - 1), r = new Float32Array(ns), z = new Float32Array(ns), th = new Float32Array(ns);
+    for (let k = 0; k < 6; k++) {
+      const outer = k % 2 === 0, phi = k * Math.PI / 3;
+      const bk = smooth(b * 1.25 - (outer ? 0 : 0.25));
+      const th0 = 0.10 + 0.45 * bk, curl = 0.15 + (outer ? 1.60 : 1.45) * bk, L = outer ? 1 : 0.95;
+      for (let a = 0; a < ns; a++) th[a] = th0 + curl * (a * ds) ** 2;
+      r[0] = 0.035; z[0] = 0;
+      for (let a = 1; a < ns; a++) { r[a] = r[a - 1] + Math.sin(th[a - 1]) * ds * L; z[a] = z[a - 1] + Math.cos(th[a - 1]) * ds * L; }
+      const wmax = outer ? 0.30 : 0.25, off = k * this.petal;
+      const Pk = new Float32Array(this.petal * 3);
+      for (let a = 0; a < ns; a++) for (let w = 0; w < nw; w++) {
+        const S = a * ds, W = -1 + 2 * w / (nw - 1), i = a * nw + w;
+        const width = wmax * 2.6 * S ** 0.55 * (1 - S) ** 0.9;
+        const span = Math.min(width / (r[a] + 0.02), Math.PI / 3 * 1.05);
+        const ang = phi + W * span;
+        const fold = 0.10 * width * Math.abs(W) * (0.3 + 0.7 * bk);
+        const ruff = 0.012 * Math.sin(W * 7 + S * 18) * S * bk;
+        const rr = r[a] - fold * Math.cos(th[a]) + ruff, zz = z[a] + fold * Math.sin(th[a]) + ruff;
+        Pk[i * 3] = rr * Math.cos(ang); Pk[i * 3 + 1] = rr * Math.sin(ang); Pk[i * 3 + 2] = zz;
+        ao[off + i] = (0.30 + 0.70 * S ** 0.6) * (1 - 0.25 * Math.abs(W) ** 4) * (1 - 0.55 * this.spots[i]) * (outer ? 1 : 0.92);
+      }
+      P.set(Pk, off * 3);
+      gridNormals(Pk, ns, nw, false, N, off);
+    }
+    // ercikler ve disicik
+    let o = 6 * this.petal;
+    for (let k = 0; k < 7; k++) {
+      let phi = 0, el = 0, L = 0.66;
+      if (k < 6) { phi = k * Math.PI / 3 + Math.PI / 6; el = 0.10 + 0.32 * smooth(b * 1.3 - 0.3); L = 0.72; }
+      const dx = Math.sin(el) * Math.cos(phi), dy = Math.sin(el) * Math.sin(phi), dz = Math.cos(el);
+      const put = (x, y, zz, a) => { P[o * 3] = x; P[o * 3 + 1] = y; P[o * 3 + 2] = zz; N[o * 3] = .3; N[o * 3 + 1] = .3; N[o * 3 + 2] = .9; ao[o] = a; o++; };
+      for (let j = 0; j < 40; j++) { const t = j / 39 * L; put(t * dx, t * dy, t * dz + 0.02, 0.55); }
+      const tx = L * dx, ty = L * dy, tz = L * dz + 0.02;
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) put(tx + 0.03 * (-1 + i / 2), ty + 0.03 * (-1 + j / 2), tz, 1.1);
+    }
+    return {P, N, ao};
+  }
+}
+
+// ---------------------------------------------------------------- kagit, kurdele, saplar
+function buildWrap() {
+  const parts = [];
+  const nth = 300, nv = 56;
+  for (const [layer, off, rs, lift] of [[0, 0, 1, 0], [1, 0.33, 0.93, 0.10]]) {
+    const n = nth * nv, P = new Float32Array(n * 3), N = new Float32Array(n * 3), ao = new Float32Array(n), h = new Float32Array(n);
+    for (let a = 0; a < nv; a++) for (let b = 0; b < nth; b++) {
+      const V = a / (nv - 1), T = 2 * Math.PI * b / nth + off, i = a * nth + b;
+      let r = (0.16 + 1.25 * V ** 1.5) * rs;
+      r *= 1 + 0.10 * V * Math.sin(9 * T + 0.3) + 0.035 * V * Math.sin(23 * T + 1.1);
+      let z = -1.55 + 1.40 * V + lift * V ** 3;
+      z += (0.13 * Math.sin(5 * T + layer) + 0.05 * Math.sin(13 * T)) * V ** 5;
+      P[i * 3] = r * Math.cos(T); P[i * 3 + 1] = r * Math.sin(T); P[i * 3 + 2] = z;
+      ao[i] = (0.55 + 0.45 * V) * (V > 0.96 ? 1.25 : 1); h[i] = V;
+    }
+    gridNormals(P, nv, nth, false, N, 0);
+    parts.push({P, N, ao, mat: 3, h});
+  }
+  { // kurdele
+    const n = 8 * nth, P = new Float32Array(n * 3), N = new Float32Array(n * 3);
+    for (let a = 0; a < 8; a++) for (let b = 0; b < nth; b++) {
+      const i = a * nth + b, T = 2 * Math.PI * b / nth, zb = -1.22 + 0.07 * (-1 + 2 * a / 7);
+      const rb = 0.16 + 1.25 * ((zb + 1.55) / 1.40) ** 1.5 + 0.025;
+      P[i * 3] = rb * Math.cos(T); P[i * 3 + 1] = rb * Math.sin(T); P[i * 3 + 2] = zb;
+      N[i * 3] = Math.cos(T); N[i * 3 + 1] = Math.sin(T);
+    }
+    parts.push({P, N, ao: new Float32Array(n).fill(0.9), mat: 0, h: new Float32Array(n).fill(0.2)});
+  }
+  const rng = makeRng(5);
+  for (let k = 0; k < 9; k++) { // saplar
+    const x0 = rng.normal(0, .05), y0 = rng.normal(0, .05), dx = rng.normal(0, .12), dy = rng.normal(0, .12);
+    const n = 8 * 30, P = new Float32Array(n * 3), N = new Float32Array(n * 3);
+    for (let a = 0; a < 8; a++) for (let j = 0; j < 30; j++) {
+      const i = a * 30 + j, A = 2 * Math.PI * a / 8, Z = -2.15 + 0.7 * j / 29;
+      P[i * 3] = x0 + dx * (Z + 1.45) + 0.024 * Math.cos(A); P[i * 3 + 1] = y0 + dy * (Z + 1.45) + 0.024 * Math.sin(A); P[i * 3 + 2] = Z;
+      N[i * 3] = Math.cos(A); N[i * 3 + 1] = Math.sin(A);
+    }
+    parts.push({P, N, ao: new Float32Array(n).fill(0.8), mat: 4, h: new Float32Array(n)});
+  }
+  const n = parts.reduce((s, p) => s + p.ao.length, 0);
+  const W = {n, P: new Float32Array(n * 3), N: new Float32Array(n * 3), ao: new Float32Array(n), mat: new Int8Array(n), h: new Float32Array(n)};
+  let o = 0;
+  for (const p of parts) { W.P.set(p.P, o * 3); W.N.set(p.N, o * 3); W.ao.set(p.ao, o); W.mat.fill(p.mat, o, o + p.ao.length); W.h.set(p.h, o); o += p.ao.length; }
+  return W;
+}
+
+function frameFromZ(nx, ny, nz, spin) {
+  let l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+  let ex = -nz, ey = 0, ez = nx;             // n x (0,1,0)
+  if (Math.hypot(ex, ey, ez) < 1e-3) { ex = 0; ey = nz; ez = -ny; }
+  l = Math.hypot(ex, ey, ez); ex /= l; ey /= l; ez /= l;
+  const fx = ny * ez - nz * ey, fy = nz * ex - nx * ez, fz = nx * ey - ny * ex;   // n x e1
+  const c = Math.cos(spin), s = Math.sin(spin);
+  return [c * ex + s * fx, c * ey + s * fy, c * ez + s * fz, -s * ex + c * fx, -s * ey + c * fy, -s * ez + c * fz, nx, ny, nz];
+}
+
+// ---------------------------------------------------------------- buket
+class Bouquet {
+  constructor(seed = 11) {
+    const rng = makeRng(seed);
+    this.makers = {rose: new Rose(), lily: new Lily()};
+    this.cache = {rose: [], lily: []};
+    const layout = [[0, 0, 0, 0]];
+    for (let j = 0; j < RING1; j++) layout.push([1, j, 34 * Math.PI / 180, j * 2 * Math.PI / RING1]);
+    for (let j = 0; j < RING2; j++) layout.push([2, j, 62 * Math.PI / 180, (j + 0.5) * 2 * Math.PI / RING2]);
+    this.flowers = layout.map(([ring, j, polar, az]) => {
+      const lm = LILIES[ring + "," + j], kind = lm ? "lily" : "rose";
+      polar += rng.normal(0, .03); az += rng.normal(0, .06);
+      const n = [Math.sin(polar) * Math.cos(az), Math.sin(polar) * Math.sin(az), Math.cos(polar)];
+      const k = lm ? 1.03 : 0.95;
+      return {
+        kind, mat: lm || 0, n, spin: rng.uniform(0, 2 * Math.PI),
+        C: [n[0] * k, n[1] * k, n[2] * k - 0.70],
+        S: (lm ? LILY_SIZE : ROSE_SIZE) * rng.uniform(0.92, 1.06) * (1 - 0.15 * polar),
+        delay: FIRST_BUD + SPREAD * polar / (62 * Math.PI / 180) + rng.uniform(0, 0.3) + (lm ? 0.4 : 0),
+        dur: rng.uniform(3.8, 4.6), npts: this.makers[kind].n,
+      };
+    });
+    this.wrap = buildWrap();
+    const nfl = this.flowers.reduce((s, f) => s + f.npts, 0);
+    const n = this.n = nfl + this.wrap.n; this.nfl = nfl;
+    this.mat = new Int8Array(n);
+    let o = 0;
+    for (const f of this.flowers) { this.mat.fill(f.mat, o, o + f.npts); o += f.npts; }
+    this.mat.set(this.wrap.mat, nfl);
+    this.rand = new Float32Array(n); this.vel = new Float32Array(n * 3); this.isP = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      this.rand[i] = rng(); this.isP[i] = rng() < 0.045 ? 1 : 0;
+      this.vel[i * 3] = rng.normal(); this.vel[i * 3 + 1] = rng.normal(); this.vel[i * 3 + 2] = rng.normal();
+    }
+    this.arrive = new Float32Array(n);
+    o = 0;
+    for (const f of this.flowers) { for (let i = 0; i < f.npts; i++) this.arrive[o + i] = f.delay - 0.6 * this.rand[o + i]; o += f.npts; }
+    for (let i = 0; i < this.wrap.n; i++) this.arrive[nfl + i] = LIFE_IN + 0.1 + 3.0 * this.wrap.h[i] + 0.3 * this.rand[nfl + i];
+    // tam acmis hal (dagilma icin)
+    this.full = this.newBuf();
+    this.assemble(this.flowers.map(() => 1), this.full);
+    const sx = .55, sy = .45, sz = .70, sl = Math.hypot(sx, sy, sz);
+    let mn = Infinity, mx = -Infinity; const sv = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const v = (this.full.P[i * 3] * sx + this.full.P[i * 3 + 1] * sy + this.full.P[i * 3 + 2] * sz) / sl; sv[i] = v; if (v < mn) mn = v; if (v > mx) mx = v; }
+    this.release = new Float32Array(n); let rmax = 0;
+    for (let i = 0; i < n; i++) { this.release[i] = (1 - (sv[i] - mn) / (mx - mn + 1e-6)) * 2 + this.rand[i] * 0.5; rmax = Math.max(rmax, this.release[i]); }
+    this.dissolveLen = rmax + LIFE_OUT;
+  }
+  newBuf() { const n = this.n; return {P: new Float32Array(n * 3), N: new Float32Array(n * 3), ao: new Float32Array(n), alpha: new Float32Array(n), part: new Uint8Array(n), mat: this.mat}; }
+  level(kind, b) {
+    const i = Math.round(Math.min(1, Math.max(0, b)) * (LEVELS - 1));
+    return this.cache[kind][i] || (this.cache[kind][i] = this.makers[kind].build(i / (LEVELS - 1)));
+  }
+  assemble(blooms, buf) {
+    const {P, N, ao} = buf; let o = 0;
+    this.flowers.forEach((f, k) => {
+      const b = Math.min(1, Math.max(0, blooms[k])), L = this.level(f.kind, b);
+      const R = frameFromZ(f.n[0], f.n[1], f.n[2] + 1.2 - 0.6 * b, f.spin);
+      const size = f.S * (0.55 + 0.45 * smooth(b * 1.2)), [cx, cy, cz] = f.C;
+      const lp = L.P, ln = L.N, la = L.ao;
+      for (let i = 0; i < f.npts; i++) {
+        const j = i * 3, x = lp[j] * size, y = lp[j + 1] * size, z = lp[j + 2] * size, q = (o + i) * 3;
+        const qz = R[2] * x + R[5] * y + R[8] * z + cz;
+        P[q] = R[0] * x + R[3] * y + R[6] * z + cx; P[q + 1] = R[1] * x + R[4] * y + R[7] * z + cy; P[q + 2] = qz;
+        N[q] = R[0] * ln[j] + R[3] * ln[j + 1] + R[6] * ln[j + 2];
+        N[q + 1] = R[1] * ln[j] + R[4] * ln[j + 1] + R[7] * ln[j + 2];
+        N[q + 2] = R[2] * ln[j] + R[5] * ln[j + 1] + R[8] * ln[j + 2];
+        ao[o + i] = la[i] * (0.45 + 0.55 * smooth((qz + 0.80) / 1.5));
+      }
+      o += f.npts;
+    });
+    P.set(this.wrap.P, o * 3); N.set(this.wrap.N, o * 3); ao.set(this.wrap.ao, o);
+  }
+  static drift(P, i, a, vel) {
+    const j = i * 3, a13 = Math.pow(a, 1.3);
+    let x = P[j] + vel[j] * .12 * a + P[j] * .30 * a, y = P[j + 1] + vel[j + 1] * .12 * a + P[j + 1] * .30 * a;
+    P[j + 2] += vel[j + 2] * .12 * a + .22 * a13;
+    const c = Math.cos(.55 * a), s = Math.sin(.55 * a);
+    P[j] = c * x - s * y; P[j + 1] = s * x + c * y;
+  }
+  bloomState(t, buf) {
+    this.assemble(this.flowers.map(f => organic((t - f.delay) / f.dur)), buf);
+    const {P, ao, alpha, part} = buf;
+    for (let i = 0; i < this.n; i++) {
+      const a = this.arrive[i] - t, inc = this.isP[i] && a > 0;
+      part[i] = inc ? 1 : 0;
+      if (inc) {
+        alpha[i] = Math.pow(Math.min(1, Math.max(0, 1 - a / LIFE_IN)), 1.2);
+        Bouquet.drift(P, i, a, this.vel);
+        ao[i] *= 1.6 + 1.2 * Math.exp(-a * 1.5);
+      } else alpha[i] = Math.min(1, Math.max(0, -a / 0.35));
+    }
+  }
+  dissolveState(td, buf) {
+    const {P, N, ao, alpha, part} = buf, F = this.full;
+    P.set(F.P); N.set(F.N); ao.set(F.ao);
+    for (let i = 0; i < this.n; i++) {
+      const a = td - this.release[i];
+      if (a <= 0) { alpha[i] = 1; part[i] = 0; continue; }
+      if (this.isP[i]) {
+        part[i] = 1; Bouquet.drift(P, i, a, this.vel);
+        alpha[i] = Math.pow(Math.max(0, 1 - a / LIFE_OUT), 1.2);
+        ao[i] *= 1.6 + 1.2 * Math.exp(-a * 1.5);
+      } else { part[i] = 0; alpha[i] = Math.max(0, 1 - a / 0.35); }
+    }
+  }
+  scene(t, bufA, bufB) {
+    const ct = ((t % PERIOD) + PERIOD) % PERIOD, parts = [bufA];
+    if (ct < T_HOLD_END) this.bloomState(ct, bufA); else this.dissolveState(ct - T_HOLD_END, bufA);
+    const prev = ct + PERIOD - T_HOLD_END;
+    if (prev < this.dissolveLen) { this.dissolveState(prev, bufB); parts.push(bufB); }
+    return parts;
+  }
+}
+
+// ---------------------------------------------------------------- ASCII renderer
+class Renderer {
+  constructor(canvas) { this.cv = canvas; this.ctx = canvas.getContext("2d"); this.resize(); }
+  resize() {
+    const W = innerWidth, H = innerHeight;
+    const fs = Math.max(6, Math.min(12, Math.round(Math.min(W, H) / 112)));
+    const m = document.createElement("canvas").getContext("2d");
+    const font = `bold ${fs}px Consolas, "DejaVu Sans Mono", Menlo, "Courier New", monospace`;
+    m.font = font;
+    const cw = Math.max(3, Math.round(m.measureText("@").width)), ch = fs + 1;
+    this.cw = cw; this.ch = ch;
+    this.cols = Math.floor(W / cw); this.rows = Math.floor(H / ch);
+    this.w = this.cols * cw; this.h = this.rows * ch;
+    this.cv.width = this.w; this.cv.height = this.h;
+    this.cv.style.width = this.w + "px"; this.cv.style.height = this.h + "px";
+    // karakter maskeleri
+    const g = document.createElement("canvas"); g.width = cw; g.height = ch;
+    const gc = g.getContext("2d", {willReadFrequently: true});
+    this.glyph = [];
+    for (let k = 0; k < CHARS.length; k++) {
+      gc.fillStyle = "#000"; gc.fillRect(0, 0, cw, ch);
+      gc.fillStyle = "#fff"; gc.font = font; gc.textBaseline = "top"; gc.fillText(CHARS[k], 0, 0);
+      const d = gc.getImageData(0, 0, cw, ch).data, mk = new Uint16Array(cw * ch);
+      for (let p = 0; p < cw * ch; p++) mk[p] = k === 0 ? 0 : Math.round(((1 - CELL_FILL) * d[p * 4] / 255 + CELL_FILL) * 255);
+      this.glyph.push(mk);
+    }
+    // hafif arka plan isigi
+    this.bg = new Uint8ClampedArray(this.w * this.h * 4);
+    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
+      const u = x / this.w * 2 - 1, v = y / this.h * 2 - 1;
+      const k = Math.max(0, 1 - (u * u + (v + 0.1) ** 2) / 1.3) ** 2, o = (y * this.w + x) * 4;
+      this.bg[o] = 11 * k; this.bg[o + 1] = 8 * k; this.bg[o + 2] = 10 * k; this.bg[o + 3] = 255;
+    }
+    this.img = this.ctx.createImageData(this.w, this.h);
+    const n = this.cols * this.rows;
+    const F = () => new Float32Array(n);
+    Object.assign(this, {zb: F(), gr: F(), ag: F(), mg: new Int8Array(n), fg: new Uint8Array(n),
+      pz: F(), pg: F(), pa: F(), tmp: [F(), F(), F(), new Int8Array(n), new Uint8Array(n)],
+      ci: new Uint8Array(n), col: new Float32Array(n * 3)});
+    this.SG = 170; this.smap = new Float32Array(this.SG * this.SG); this.smap2 = new Float32Array(this.SG * this.SG);
+  }
+  render(parts, yaw, pitch, zoom) {
+    const {cols, rows, cw, ch} = this, n = cols * rows;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    // isik kameraya gore sabit
+    const l0 = -0.55, l1 = -0.35, l2 = 0.75;
+    let ly = cp * l1 + sp * l2; const lz = -sp * l1 + cp * l2;
+    const lx = cy * l0 + sy * ly; ly = -sy * l0 + cy * ly;
+    const ll = Math.hypot(lx, ly, lz), Lx = lx / ll, Ly = ly / ll, Lz = lz / ll;
+
+    // golge haritasi (isik yonunden derinlik)
+    const G = this.SG, ext = 1.9, sm = this.smap, sm2 = this.smap2; sm.fill(Infinity);
+    let e1x = Ly, e1y = -Lx, e1z = 0; let el = Math.hypot(e1x, e1y); if (el < 1e-3) { e1x = 1; e1y = 0; el = 1; }
+    e1x /= el; e1y /= el;
+    const e2x = Ly * e1z - Lz * e1y, e2y = Lz * e1x - Lx * e1z, e2z = Lx * e1y - Ly * e1x;
+    const sc = G / (2 * ext);
+    for (const B of parts) {
+      const {P, alpha, part, mat} = B;
+      for (let i = 0; i < alpha.length; i += 2) {
+        if (alpha[i] <= 0.5 || part[i] || mat[i] === 3) continue;
+        const j = i * 3, x = P[j], y = P[j + 1], z = P[j + 2];
+        const u = Math.min(G - 1, Math.max(0, ((x * e1x + y * e1y + z * e1z + ext) * sc) | 0));
+        const v = Math.min(G - 1, Math.max(0, ((x * e2x + y * e2y + z * e2z + ext) * sc) | 0));
+        const d = -(x * Lx + y * Ly + z * Lz), c = u * G + v;
+        if (d < sm[c]) sm[c] = d;
+      }
+    }
+    for (let u = 0; u < G; u++) for (let v = 0; v < G; v++) {
+      const c = u * G + v; let m = sm[c];
+      if (u > 0) m = Math.min(m, sm[c - G]); if (u < G - 1) m = Math.min(m, sm[c + G]);
+      if (v > 0) m = Math.min(m, sm[c - 1]); if (v < G - 1) m = Math.min(m, sm[c + 1]);
+      sm2[c] = isFinite(sm[c]) ? 0.5 * (sm[c] + m) : m;
+    }
+
+    // z-buffer: cicek katmani + kagit katmani
+    const {zb, gr, ag, mg, fg, pz, pg, pa} = this;
+    zb.fill(Infinity); pz.fill(Infinity);
+    const K = ZOOM * rows * zoom, asp = ch / cw;
+    for (const B of parts) {
+      const {P, N, ao, alpha, part, mat} = B;
+      for (let i = 0; i < alpha.length; i++) {
+        const al = alpha[i]; if (al <= 0.01) continue;
+        const j = i * 3, x = P[j], y = P[j + 1], z = P[j + 2] + 0.62;
+        const x1 = cy * x - sy * y, y1 = sy * x + cy * y;
+        const y2 = cp * y1 - sp * z, z2 = sp * y1 + cp * z;
+        const px = (cols / 2 + x1 * K * asp) | 0, py = (rows / 2 - z2 * K) | 0;
+        if (px < 0 || px >= cols || py < 0 || py >= rows || x1 * K * asp + cols / 2 < 0 || rows / 2 - z2 * K < 0) continue;
+        const c = py * cols + px, isPaper = mat[i] === 3, isPart = part[i];
+        if (isPaper && !isPart) { if (y2 >= pz[c]) continue; }
+        else if (y2 >= zb[c]) continue;
+        // aydinlatma
+        const nx = N[j], ny = N[j + 1], nz = N[j + 2];
+        const ndl = Math.abs(nx * Lx + ny * Ly + nz * Lz);
+        let br;
+        if (isPaper) {
+          const ny2 = cp * (sy * nx + cy * ny) - sp * nz;
+          br = (0.48 + 0.40 * ndl) * ao[i] * (ny2 < 0 ? 0.55 : 1);
+        } else { const s4 = ndl ** 4, s32 = (s4 * s4) ** 4; br = (0.22 + 0.78 * ndl) * ao[i] + s32 * 0.10 * ao[i]; }
+        // golge
+        const u = Math.min(G - 1, Math.max(0, ((x * e1x + y * e1y + P[j + 2] * e1z + ext) * sc) | 0));
+        const v = Math.min(G - 1, Math.max(0, ((x * e2x + y * e2y + P[j + 2] * e2z + ext) * sc) | 0));
+        const occ = -(x * Lx + y * Ly + P[j + 2] * Lz) - sm2[u * G + v];
+        if (occ > 0.05) br *= 1 - SHADOW * Math.min(1, (occ - 0.05) / 0.10);
+        br = Math.min(1, br * EXPOSURE);
+        if (isPaper && !isPart) { pz[c] = y2; pg[c] = br; pa[c] = al; }
+        else { zb[c] = y2; gr[c] = br; ag[c] = al; mg[c] = mat[i]; fg[c] = isPart; }
+      }
+    }
+
+    // delik doldurma (seyrek noktalar arasindan arkasi gorunmesin)
+    const [tz, tg, ta, tm, tf] = this.tmp;
+    for (const step of [1, cols, 1]) {
+      tz.set(zb); tg.set(gr); ta.set(ag); tm.set(mg); tf.set(fg);
+      for (let y = 1; y < rows - 1; y++) for (let x = 1; x < cols - 1; x++) {
+        const c = y * cols + x, a = c - step, b = c + step;
+        const za = tf[a] ? Infinity : tz[a], zbb = tf[b] ? Infinity : tz[b];
+        if (Math.max(za, zbb) < tz[c] - 0.04) {
+          const s = za <= zbb ? a : b;
+          zb[c] = tz[s]; gr[c] = tg[s]; ag[c] = ta[s]; mg[c] = tm[s]; fg[c] = tf[s];
+        }
+      }
+    }
+
+    // kenar cizgileri, renk, karakter
+    const {ci, col} = this, nch = CHARS.length - 4;
+    const dzAt = (Z, c, x, y) => {
+      const zc = isFinite(Z[c]) ? Z[c] : 99; let d = 0;
+      if (x > 0) d = Math.max(d, (isFinite(Z[c - 1]) ? Z[c - 1] : 99) - zc);
+      if (x < cols - 1) d = Math.max(d, (isFinite(Z[c + 1]) ? Z[c + 1] : 99) - zc);
+      if (y > 0) d = Math.max(d, (isFinite(Z[c - cols]) ? Z[c - cols] : 99) - zc);
+      if (y < rows - 1) d = Math.max(d, (isFinite(Z[c + cols]) ? Z[c + cols] : 99) - zc);
+      return d;
+    };
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const c = y * cols + x, fm = isFinite(zb[c]), pm = isFinite(pz[c]);
+      let r = 0, gg = 0, bb = 0, k = 0;
+      if (fm) {
+        const ol = fg[c] ? 0 : Math.min(1, Math.max(0, (dzAt(zb, c, x, y) - 0.06) / 0.10));
+        const g = Math.min(1, Math.max(0.02, gr[c] * (1 - 0.85 * ol)));
+        const lut = LUT[fg[c] ? (mg[c] === 3 ? 3 : 5) : mg[c]], li = (g * 255) | 0, a = ag[c];
+        r = lut[li * 3] * a; gg = lut[li * 3 + 1] * a; bb = lut[li * 3 + 2] * a;
+        k = 3 + Math.round(g * nch);
+      }
+      if (pm && (!fm || pz[c] < zb[c])) {
+        const ol = Math.min(1, Math.max(0, (dzAt(pz, c, x, y) - 0.05) / 0.10));
+        const g = Math.min(1, Math.max(0.02, pg[c] * (1 - 0.5 * ol)));
+        const lut = LUT[3], li = (g * 255) | 0, a = pa[c];
+        const pr = lut[li * 3] * a, pgc = lut[li * 3 + 1] * a, pb = lut[li * 3 + 2] * a;
+        if (fm) { r = r * (1 - PAPER_ALPHA) + pr * PAPER_ALPHA; gg = gg * (1 - PAPER_ALPHA) + pgc * PAPER_ALPHA; bb = bb * (1 - PAPER_ALPHA) + pb * PAPER_ALPHA; }
+        else { r = pr * .85; gg = pgc * .85; bb = pb * .85; k = 2 + Math.round(g * (nch - 2)); }
+      }
+      ci[c] = k; col[c * 3] = r; col[c * 3 + 1] = gg; col[c * 3 + 2] = bb;
+    }
+
+    // karakterleri piksellere yerlestir
+    const D = this.img.data, W = this.w; D.set(this.bg);
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const c = y * cols + x, k = ci[c]; if (!k) continue;
+      const m = this.glyph[k], r = col[c * 3], g = col[c * 3 + 1], b = col[c * 3 + 2];
+      for (let gy = 0; gy < ch; gy++) {
+        let o = ((y * ch + gy) * W + x * cw) * 4, mo = gy * cw;
+        for (let gx = 0; gx < cw; gx++, o += 4) {
+          const mv = m[mo + gx] / 255; if (!mv) continue;
+          const R = r * mv, Gc = g * mv, Bc = b * mv;
+          if (R > D[o]) D[o] = R; if (Gc > D[o + 1]) D[o + 1] = Gc; if (Bc > D[o + 2]) D[o + 2] = Bc;
+        }
+      }
+    }
+    this.ctx.putImageData(this.img, 0, 0);
+  }
+}
+
+// ---------------------------------------------------------------- etkilesim ve dongu
+const cv = document.getElementById("c");
+const renderer = new Renderer(cv);
+const bq = new Bouquet();
+const bufA = bq.newBuf(), bufB = bq.newBuf();
+document.getElementById("load").remove();
+
+const cam = {yaw: YAW0, pitch: PITCH0, zoom: 1, vy: 0, vp: 0};
+let t = 0, paused = false, dragging = false, lastInput = -1e9, last = performance.now();
+const pointers = new Map(); let pinch0 = 0, zoom0 = 1;
+const clampPitch = p => Math.min(1.45, Math.max(-0.15, p));
+
+cv.addEventListener("pointerdown", e => {
+  cv.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  dragging = true; cv.classList.add("drag"); cam.vy = cam.vp = 0; lastInput = performance.now();
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom0 = cam.zoom; }
+});
+cv.addEventListener("pointermove", e => {
+  if (!pointers.has(e.pointerId)) return;
+  const [px, py] = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  lastInput = performance.now();
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    cam.zoom = Math.min(3, Math.max(0.4, zoom0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / (pinch0 || 1)));
+    return;
+  }
+  const dx = e.clientX - px, dy = e.clientY - py;
+  cam.yaw -= dx * 0.008; cam.pitch = clampPitch(cam.pitch + dy * 0.006);
+  cam.vy = -dx * 0.008; cam.vp = dy * 0.006;
+});
+const up = e => { pointers.delete(e.pointerId); if (!pointers.size) { dragging = false; cv.classList.remove("drag"); } };
+cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+addEventListener("wheel", e => { e.preventDefault(); cam.zoom = Math.min(3, Math.max(0.4, cam.zoom * Math.exp(-e.deltaY * 0.0012))); lastInput = performance.now(); }, {passive: false});
+cv.addEventListener("dblclick", () => { cam.yaw = YAW0; cam.pitch = PITCH0; cam.zoom = 1; cam.vy = cam.vp = 0; });
+const pp = document.getElementById("pp");
+const togglePause = () => { paused = !paused; pp.textContent = paused ? "▶" : "❚❚"; };
+pp.addEventListener("click", togglePause);
+addEventListener("keydown", e => {
+  if (e.code === "Space") { e.preventDefault(); togglePause(); }
+  else if (e.key === "r" || e.key === "R") t = 0;
+});
+document.getElementById("fs").addEventListener("click", () => {
+  try { document.fullscreenElement ? document.exitFullscreen() : (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement); } catch (e) {}
+});
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => renderer.resize(), 150); });
+let it; const wake = () => { document.body.classList.remove("idle"); clearTimeout(it); it = setTimeout(() => document.body.classList.add("idle"), 3000); };
+["pointermove", "pointerdown", "keydown", "wheel"].forEach(x => addEventListener(x, wake)); wake();
+
+let fpsT = 0, fpsN = 0; window.__fps = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (!paused) t += dt;
+  if (!dragging) {
+    // birakinca hafif atalet, bir sure dokunulmazsa yavasca kendi doner
+    cam.yaw += cam.vy; cam.pitch = clampPitch(cam.pitch + cam.vp);
+    cam.vy *= 0.92; cam.vp *= 0.92;
+    if (now - lastInput > 4000) cam.yaw += dt * 2 * Math.PI / 40;
+  }
+  const parts = bq.scene(t, bufA, bufB);
+  renderer.render(parts, cam.yaw, cam.pitch, cam.zoom);
+  fpsN++; if (now - fpsT > 1000) { window.__fps = fpsN * 1000 / (now - fpsT); fpsT = now; fpsN = 0; }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__debug = {bq, renderer, cam, setT: v => (t = v)};
+}
+</script>
+</body>
+</html>
