@@ -2,16 +2,16 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Siyah gül buketi 3D</title>
 <meta name="claude:search" content="Tarayıcıda gerçek zamanlı çizilen, ASCII karakterlerden oluşan 3D siyah gül ve lilyum buketi. Fareyle sürükleyerek döndürülür, tekerlekle yakınlaştırılır; buket parçacıklardan oluşup açar, yarı saydam kağıda sarılır ve kor gibi parçacıklara dağılıp kesintisiz döngüde yeniden başlar. Karanlık, tam ekran bir ASCII art / generative art sahnesi.">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%;margin:0;overscroll-behavior:none;background:#000}
+html,body{height:100%;margin:0;overscroll-behavior:none;background:#000;touch-action:none;-webkit-text-size-adjust:100%}
 body{color:#a8979f;font:14px/1.4 Georgia,serif;overflow:hidden;position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none;-webkit-touch-callout:none}
 canvas.drag{cursor:grabbing}
 #hint{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));font-size:clamp(11px,3.2vw,14px);margin:0;text-align:center;font-style:italic;opacity:.6;transition:opacity 1.2s;pointer-events:none;padding:0 12px}
 body.idle #hint,body.idle button{opacity:0}
@@ -577,6 +577,13 @@ const HINTS = {
 const setHint = mode => { hint.textContent = HINTS[mode]; };
 setHint(matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches ? "touch" : "mouse");
 addEventListener("pointerdown", e => setHint(e.pointerType === "touch" || e.pointerType === "pen" ? "touch" : "mouse"), true);
+// tarayicinin kendi sayfa yakinlastirmasini engelle: iki parmak sadece modeli yakinlastirsin
+const stop = e => e.preventDefault();
+["gesturestart", "gesturechange", "gestureend"].forEach(x => document.addEventListener(x, stop, {passive: false}));
+document.addEventListener("touchmove", e => { if (e.touches.length > 1 || e.target === cv) e.preventDefault(); }, {passive: false});
+document.addEventListener("touchstart", e => { if (e.touches.length > 1) e.preventDefault(); }, {passive: false});
+let lastTouchEnd = 0;
+document.addEventListener("touchend", e => { const n = Date.now(); if (n - lastTouchEnd < 320) e.preventDefault(); lastTouchEnd = n; }, {passive: false});
 const pp = document.getElementById("pp");
 const togglePause = () => { paused = !paused; pp.textContent = paused ? "▶" : "❚❚"; };
 pp.addEventListener("click", togglePause);
