@@ -2,21 +2,22 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
 <title>Siyah gül buketi 3D</title>
 <meta name="claude:search" content="Tarayıcıda gerçek zamanlı çizilen, ASCII karakterlerden oluşan 3D siyah gül ve lilyum buketi. Fareyle sürükleyerek döndürülür, tekerlekle yakınlaştırılır; buket parçacıklardan oluşup açar, yarı saydam kağıda sarılır ve kor gibi parçacıklara dağılıp kesintisiz döngüde yeniden başlar. Karanlık, tam ekran bir ASCII art / generative art sahnesi.">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%;margin:0;overscroll-behavior:none}
-body{background:#000;color:#a8979f;font:14px/1.4 Georgia,serif;overflow:hidden;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none}
-canvas{display:block;cursor:grab;image-rendering:pixelated}
+html,body{height:100%;margin:0;overscroll-behavior:none;background:#000}
+body{color:#a8979f;font:14px/1.4 Georgia,serif;overflow:hidden;position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab}
 canvas.drag{cursor:grabbing}
 #hint{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));font-size:clamp(11px,3.2vw,14px);margin:0;text-align:center;font-style:italic;opacity:.6;transition:opacity 1.2s;pointer-events:none;padding:0 12px}
 body.idle #hint,body.idle button{opacity:0}
 button{position:fixed;top:12px;width:44px;height:44px;border:1px solid #3a2a33;border-radius:50%;background:#0b0709;color:#b9a9b2;font-size:17px;cursor:pointer;opacity:.6;transition:opacity 1.2s}
 button:hover,button:focus-visible{opacity:1;outline:none;border-color:#8a5a70}
-#fs{right:12px}#pp{right:64px}
+#fs{right:max(12px,env(safe-area-inset-right))}#pp{right:calc(max(12px,env(safe-area-inset-right)) + 52px)}button{top:max(12px,env(safe-area-inset-top))}
 #load{position:fixed;inset:0;display:grid;place-items:center;font-style:italic;opacity:.7;pointer-events:none}
 </style>
 </head>
@@ -354,10 +355,10 @@ class Renderer {
     m.font = font;
     const cw = Math.max(3, Math.round(m.measureText("@").width)), ch = fs + 1;
     this.cw = cw; this.ch = ch;
-    this.cols = Math.floor(W / cw); this.rows = Math.floor(H / ch);
+    // izgara tum ekrani kaplar (kenarlarda bosluk kalmaz); tuval CSS ile ekrana yayilir
+    this.cols = Math.ceil(W / cw); this.rows = Math.ceil(H / ch);
     this.w = this.cols * cw; this.h = this.rows * ch;
     this.cv.width = this.w; this.cv.height = this.h;
-    this.cv.style.width = this.w + "px"; this.cv.style.height = this.h + "px";
     // karakter maskeleri
     const g = document.createElement("canvas"); g.width = cw; g.height = ch;
     const gc = g.getContext("2d", {willReadFrequently: true});
@@ -372,8 +373,10 @@ class Renderer {
     // hafif arka plan isigi
     this.bg = new Uint8ClampedArray(this.w * this.h * 4);
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
-      const u = x / this.w * 2 - 1, v = y / this.h * 2 - 1;
-      const k = Math.max(0, 1 - (u * u + (v + 0.1) ** 2) / 1.3) ** 2, o = (y * this.w + x) * 4;
+      // dairesel hafif isik (dikey ekranda da yuvarlak kalir)
+      const R = Math.max(this.w, this.h) * 0.62;
+      const u = (x - this.w / 2) / R, v = (y - this.h * 0.47) / R;
+      const k = Math.max(0, 1 - (u * u + v * v)) ** 2, o = (y * this.w + x) * 4;
       this.bg[o] = 11 * k; this.bg[o + 1] = 8 * k; this.bg[o + 2] = 10 * k; this.bg[o + 3] = 255;
     }
     this.img = this.ctx.createImageData(this.w, this.h);
@@ -559,7 +562,9 @@ addEventListener("keydown", e => {
 document.getElementById("fs").addEventListener("click", () => {
   try { document.fullscreenElement ? document.exitFullscreen() : (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement); } catch (e) {}
 });
-let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => renderer.resize(), 150); });
+let rt; const onResize = () => { clearTimeout(rt); rt = setTimeout(() => renderer.resize(), 150); };
+addEventListener("resize", onResize); addEventListener("orientationchange", onResize);
+if (window.visualViewport) visualViewport.addEventListener("resize", onResize);
 let it; const wake = () => { document.body.classList.remove("idle"); clearTimeout(it); it = setTimeout(() => document.body.classList.add("idle"), 3000); };
 ["pointermove", "pointerdown", "keydown", "wheel"].forEach(x => addEventListener(x, wake)); wake();
 
