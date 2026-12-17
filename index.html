@@ -24,7 +24,7 @@ button:hover,button:focus-visible{opacity:1;outline:none;border-color:#8a5a70}
 <body>
 <canvas id="c" aria-label="Fareyle döndürülebilen 3D siyah gül ve lilyum buketi"></canvas>
 <p id="load">buket hazırlanıyor…</p>
-<p id="hint">sürükle: döndür · tekerlek / iki parmak: yakınlaş · çift tık: sıfırla</p>
+<p id="hint"></p>
 <button id="pp" type="button" aria-label="Durdur / devam">❚❚</button>
 <button id="fs" type="button" aria-label="Tam ekran">⤢</button>
 <script>
@@ -552,6 +552,23 @@ const up = e => { pointers.delete(e.pointerId); if (!pointers.size) { dragging =
 cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
 addEventListener("wheel", e => { e.preventDefault(); cam.zoom = Math.min(3, Math.max(0.4, cam.zoom * Math.exp(-e.deltaY * 0.0012))); lastInput = performance.now(); }, {passive: false});
 cv.addEventListener("dblclick", () => { cam.yaw = YAW0; cam.pitch = PITCH0; cam.zoom = 1; cam.vy = cam.vp = 0; });
+// alt bilgi: dokunmatik cihazda mobil, fareli cihazda bilgisayar komutlari
+const hint = document.getElementById("hint");
+const HINTS = {
+  touch: "parmakla kaydır: döndür · iki parmak: yakınlaş · çift dokun: sıfırla",
+  mouse: "sürükle: döndür · tekerlek: yakınlaş · çift tık: sıfırla · boşluk: durdur",
+};
+const setHint = mode => { hint.textContent = HINTS[mode]; };
+setHint(matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches ? "touch" : "mouse");
+addEventListener("pointerdown", e => setHint(e.pointerType === "touch" || e.pointerType === "pen" ? "touch" : "mouse"), true);
+// dokunmatikte cift dokunma ile sifirlama
+let lastTap = 0;
+cv.addEventListener("pointerup", e => {
+  if (e.pointerType !== "touch") return;
+  const now = performance.now();
+  if (now - lastTap < 300) { cam.yaw = YAW0; cam.pitch = PITCH0; cam.zoom = 1; cam.vy = cam.vp = 0; lastTap = 0; }
+  else lastTap = now;
+});
 const pp = document.getElementById("pp");
 const togglePause = () => { paused = !paused; pp.textContent = paused ? "▶" : "❚❚"; };
 pp.addEventListener("click", togglePause);
