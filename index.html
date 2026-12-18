@@ -7,7 +7,7 @@
 <title>Siyah gül buketi 3D</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Great+Vibes&family=Mountains+of+Christmas:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Grenze+Gotisch:wght@700;900&family=Great+Vibes&family=Mountains+of+Christmas:wght@700&display=swap" rel="stylesheet">
 <meta name="claude:search" content="Tarayıcıda gerçek zamanlı çizilen, ASCII karakterlerden oluşan 3D siyah gül ve lilyum buketi. Fareyle sürükleyerek döndürülür, tekerlekle yakınlaştırılır; buket parçacıklardan oluşup açar, yarı saydam kağıda sarılır ve kor gibi parçacıklara dağılıp kesintisiz döngüde yeniden başlar. Karanlık, tam ekran bir ASCII art / generative art sahnesi.">
 <style>
 :root{color-scheme:dark}
@@ -33,6 +33,12 @@ body.idle #hint,body.idle:not(.menu) #ui{opacity:0}
 #menu button:hover,#menu button:focus-visible{background:#22141b;outline:none}
 #menu span{width:22px;text-align:center;color:#d8a0b4}
 @keyframes drop{from{opacity:0;transform:translateY(-8px) scaleY(.85)}to{opacity:1;transform:none}}
+#love{position:fixed;left:0;right:0;top:8vh;display:flex;flex-wrap:wrap;justify-content:center;column-gap:.3em;pointer-events:none;font:700 min(12vh,7.4vw)/1.08 "Grenze Gotisch","Cinzel",Georgia,serif;letter-spacing:.02em;perspective:800px;visibility:hidden;z-index:2;padding:0 4vw}
+#love .w{display:flex;white-space:nowrap;transform-style:preserve-3d}
+#love span{display:inline-block;color:#ecdbe3;text-shadow:1px 1px 0 #b48aa0,2px 2px 0 #8a5a70,3px 3px 0 #6e4258,4px 4px 0 #54304a,5px 5px 0 #3c2236,6px 7px 10px rgba(0,0,0,.7),0 0 22px rgba(214,140,176,.35);will-change:transform,opacity}
+#love span.p{color:#f0bcd0}
+#love i{display:inline-block;width:.3em}
+@media (max-aspect-ratio:4/5){#love{flex-direction:column;align-items:center;font-size:min(9vh,14.5vw);top:9vh}}
 #load{position:fixed;inset:0;display:grid;place-items:center;font-style:italic;opacity:.7;pointer-events:none}
 </style>
 </head>
@@ -40,6 +46,7 @@ body.idle #hint,body.idle:not(.menu) #ui{opacity:0}
 <canvas id="c" aria-label="Fareyle döndürülebilen 3D siyah gül ve lilyum buketi"></canvas>
 <p id="load">buket hazırlanıyor…</p>
 <p id="hint"></p>
+<div id="love" aria-hidden="true"><div class="w">Aleyna</div><div class="w">Seni<i> </i>Seviyorum</div></div>
 <div id="ui">
   <button id="info" type="button" aria-label="İpuçlarını göster / gizle" aria-pressed="true">i</button>
   <button id="menuBtn" type="button" aria-label="Menü" aria-expanded="false" aria-controls="menu">☰</button>
@@ -524,18 +531,22 @@ class Renderer {
     const heat = this.heat, h2 = this.heat2, F = extra && extra.fire;
     let anyHeat = false;
     if (F && (F.live || this.heatLive) && extra.dt > 0) {
-      const dtf = Math.min(2, extra.dt * 60);
+      // sabit 60 Hz adimlarla ilerler: kare hizi dussede alev ayni hizda yukselir (takilmaz)
+      const dtf = Math.min(3, extra.dt * 60);
+      this.heatAcc = Math.min(3, (this.heatAcc || 0) + extra.dt * 60);
+      for (; this.heatAcc >= 1; this.heatAcc -= 1) {
       for (let y = 0; y < rows - 1; y++) {
         const row = y * cols, sh = Math.sin(y * 0.35 + (this.fireT = (this.fireT || 0) + 0.0007)) * 0.6;
         for (let x = 0; x < cols; x++) {
           const xs = x + ((Math.random() * 3 | 0) - 1) + (sh > 0.3 ? 1 : sh < -0.3 ? -1 : 0), xx = xs < 0 ? 0 : xs >= cols ? cols - 1 : xs;
           const below = heat[row + cols + xx], here = heat[row + x];
-          let v = (below * 0.82 + here * 0.18) * (1 - (0.055 + Math.random() * 0.06) * dtf) - 0.004 * dtf;
+          let v = (below * 0.82 + here * 0.18) * (1 - (0.055 + Math.random() * 0.06)) - 0.004;
           h2[row + x] = v > 0 ? v : 0;
         }
       }
       for (let x = 0; x < cols; x++) h2[(rows - 1) * cols + x] = heat[(rows - 1) * cols + x] * 0.7;
       heat.set(h2);
+      }
       if (F.live) {
         const P = F.buf.P, life = F.life, mx = F.max;
         for (let i = 0; i < F.n; i++) {
@@ -641,7 +652,7 @@ function rrect(c, x, y, w, h, r) {
 const ORN_COLS = [[255, 214, 140], [255, 70, 90], [120, 255, 160], [150, 200, 255], [210, 140, 255]];
 const BEAT = 1.15, INTRO_PITCH = 0.1, IDLE0 = 2.5, SEAL_R = 40;
 const SCRIPT = '"Great Vibes", "Pinyon Script", "Segoe Script", "Brush Script MT", cursive';
-const XMAS = '"Cinzel", "Trajan Pro", Georgia, serif';   // gotik-klasik, cok okunakli
+const XMAS = '"Grenze Gotisch", "Cinzel", Georgia, serif';   // okunakli gotik (blackletter)
 const LOVE = "Aleyna Seni Seviyorum", FOR = "for Aleyna";
 // acilis zaman cizelgesi (saniye, kalbe tiklandiktan sonra)
 const OPEN = {swell: 0.5, flap0: 0.35, flap1: 1.9, bloom: 1.0, burn0: 2.6, burn1: 6.2, cam0: 2.4, cam1: 6.0, free: 6.5, txt0: 4.2, txt1: 8.8, end: 13.5};
@@ -1256,7 +1267,7 @@ class Letter {
     const face = (ox, oy, oz, dy, dz, side, off) => {
       let t = (side * (H2 + EP * 0.6 + off) - oy) / dy;
       if (Math.abs(dy) < 0.08) return t;
-      for (let k = 0; k < 6; k++) {
+      for (let k = 0; k < 4; k++) {
         const y = side * (H2 + EP * puff(ox + t * Dx, oz + t * dz, zc) + off);
         t += 0.6 * ((y - oy) / dy - t);
       }
@@ -1269,9 +1280,27 @@ class Letter {
     };
     const ix = hw - RC, iz = EH / 2 - RC;
     const tex = (T, u, v) => (Math.min(T.h - 1, v * T.h | 0) * T.w + Math.min(T.w - 1, u * T.w | 0)) * 4;
-    for (let py = 0; py < rows; py++) {
+    // sadece zarfin ekranda kapladigi alani tara (govde + acik kapak)
+    let bx0 = cols, bx1 = -1, by0 = rows, by1 = -1;
+    const proj = (x, y, z) => {
+      z += 0.62; const x1 = cy * x - sy * y, y1 = sy * x + cy * y, z2 = sp * y1 + cp * z;
+      const u = cols / 2 + x1 * K * asp, v = rows / 2 - z2 * K;
+      if (u < bx0) bx0 = u; if (u > bx1) bx1 = u; if (v < by0) by0 = v; if (v > by1) by1 = v;
+    };
+    const ye = H2 + EP + 0.02;
+    for (const x of [-hw, hw]) for (const y of [-ye, ye]) for (const z of [zbot, zt]) proj(x, y, z);
+    for (const x of [-hw, 0, hw]) for (const yc of [-ye, 0]) { const zc0 = x ? zt : zt - EF, [yw, zw] = this.toWorld(f, yc, zc0); proj(x, yw, zw); }
+    const PX0 = Math.max(0, Math.floor(bx0) - 2), PX1 = Math.min(cols - 1, Math.ceil(bx1) + 2);
+    const PY0 = Math.max(0, Math.floor(by0) - 2), PY1 = Math.min(rows - 1, Math.ceil(by1) + 2);
+    const WB = {t: 0, nx: 0, nz: 0, X: 0, Z: 0};
+    const cand = (t, oy, nx, nz, X, Z) => {
+      if (t >= WB.t || t < -50) return;
+      const Y = oy + t * Dy; if (Y < -H2 || Y > H2) return;
+      WB.t = t; WB.nx = nx; WB.nz = nz; WB.X = X; WB.Z = Z;
+    };
+    for (let py = PY0; py <= PY1; py++) {
       const z2 = (rows / 2 - (py + 0.5)) / K, y1o = sp * z2, oz = cp * z2 - 0.62;
-      for (let px = 0; px < cols; px++) {
+      for (let px = PX0; px <= PX1; px++) {
         const x1 = (px + 0.5 - cols / 2) / (K * asp), ox = cy * x1 + sy * y1o, oy = -sy * x1 + cy * y1o, c = py * cols + px;
         let best = zb[c], hit = false, r = 0, g = 0, b = 0, fv = 2;
         // govde: on veya arka yuz
@@ -1296,22 +1325,15 @@ class Letter {
           }
         }
         // kalinlik: yan kenarlar (kagit kesiti)
-        const wall = (t, nx, nz, X, Z) => {
-          if (t >= best || t < -50) return;
-          const Y = oy + t * Dy; if (Y < -H2 || Y > H2) return;
-          const fi = Math.min(TH - 1, Math.max(0, (zt - Z) / EH * TH | 0)) * TW + Math.min(TW - 1, Math.max(0, (X + hw) / EW * TW | 0)), f2 = this.fb[fi];
-          if (burning && f2 < burn) return;
-          const sh = 0.45 + 0.6 * Math.max(0, nx * Lx + nz * Lz);
-          r = 70 * sh; g = 52 * sh; b = 62 * sh; best = t; hit = true; fv = f2;
-        };
+        WB.t = best;
         // kenar seridi: duz kenarlar + yuvarlak koseler
         if (Math.abs(Dx) > 1e-4) {
           const xw = Dx > 0 ? -hw : hw, t = (xw - ox) / Dx, Z = oz + t * Dz;
-          if (Math.abs(Z - zc) <= iz) wall(t, Dx > 0 ? -1 : 1, 0, xw, Z);
+          if (Math.abs(Z - zc) <= iz) cand(t, oy, Dx > 0 ? -1 : 1, 0, xw, Z);
         }
         if (Math.abs(Dz) > 1e-4) {
           const zw = Dz < 0 ? zt : zbot, t = (zw - oz) / Dz, X = ox + t * Dx;
-          if (Math.abs(X) <= ix && !(zw === zt && open)) wall(t, 0, Dz < 0 ? 1 : -1, X, zw);
+          if (Math.abs(X) <= ix && !(zw === zt && open)) cand(t, oy, 0, Dz < 0 ? 1 : -1, X, zw);
         }
         const aa = Dx * Dx + Dz * Dz;
         if (aa > 1e-8) for (let k = 0; k < 4; k++) {
@@ -1321,7 +1343,14 @@ class Letter {
           const t = (-bb - Math.sqrt(disc)) / (2 * aa), X = ox + t * Dx, Z = oz + t * Dz;
           if ((X - cxk) * cxk < 0 || (Z - czk) * (czk - zc) < 0) continue;
           if (open && k & 2 && Math.abs(X) < ix + RC * 0.5) continue;
-          wall(t, (X - cxk) / RC, (Z - czk) / RC, X, Z);
+          cand(t, oy, (X - cxk) / RC, (Z - czk) / RC, X, Z);
+        }
+        if (WB.t < best) {
+          const fi = Math.min(TH - 1, Math.max(0, (zt - WB.Z) / EH * TH | 0)) * TW + Math.min(TW - 1, Math.max(0, (WB.X + hw) / EW * TW | 0)), f2 = this.fb[fi];
+          if (!burning || f2 >= burn) {
+            const sh = 0.45 + 0.6 * Math.max(0, WB.nx * Lx + WB.nz * Lz);
+            r = 70 * sh; g = 52 * sh; b = 62 * sh; best = WB.t; hit = true; fv = f2;
+          }
         }
         // kapak: kapali haldeki kabarik yuzeyin kati kopyasi, mentese etrafinda doner
         if (Math.abs(Dyc) > 1e-4) {
@@ -1376,14 +1405,17 @@ class Letter {
       on[y * cols + x] = s / (S * S * 255);
     }
     let x0 = cols, x1 = 0, y0 = rows, y1 = 0;
+    m.on = on; m.capG = new Uint8Array(cols * rows); m.relG = new Float32Array(cols * rows);
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
       const s = on[y * cols + x]; if (s <= 0.18) continue;
       m.x.push(x); m.y.push(y); m.v.push(Math.min(1, s * 1.4)); m.r.push(Math.random()); m.vx.push(Math.random() * 2 - 1);
       m.cap.push(y > 0 && on[(y - 1) * cols + x] <= 0.18 ? 1 : 0);   // harfin ust kenari: kar ortusu
       const py = (y + 0.5) * R.ch, ci0 = centers.reduce((b, cc, i) => Math.abs(cc - py) < Math.abs(centers[b] - py) ? i : b, 0);
       m.rel.push(clamp01((py - centers[ci0] + fs * 0.36) / (fs * 0.72)));   // satir icindeki dikey konum (renk gecisi)
+      m.capG[y * cols + x] = m.cap[m.cap.length - 1]; m.relG[y * cols + x] = m.rel[m.rel.length - 1];
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
+    m.x0 = x0; m.x1 = x1; m.y0 = y0; m.y1 = y1; m.cx = (x0 + x1) / 2; m.cy = (y0 + y1) / 2; m.asp = R.ch / R.cw; m.D = Math.max(20, 1.6 * (x1 - x0));
     // etrafa sacilacak susler: kar tanesi, baston seker, sarmal seker, top, yildiz
     const kinds = ["flake", "flake", "flake", "cane", "candy", "ball", "star"], n = Math.round(Math.min(60, Math.max(24, (x1 - x0) / 3)));
     for (let k = 0; k < n; k++) {
@@ -1405,21 +1437,6 @@ class Letter {
       ci[tc] = kk; col[tc * 3] = cr * a; col[tc * 3 + 1] = cg * a; col[tc * 3 + 2] = cb * a;
     };
 
-    for (let k = 0; k < m.x.length; k++) {
-      const x = m.x[k], y = m.y[k], r = m.r[k];
-      const ap = smooth((T - OPEN.txt0 - 1.1 * x / cols - 0.25 * r) / 0.9);
-      const s = clamp01((T - OPEN.txt1 - 1.3 * x / cols - 0.6 * r) / 2.6), se = s * s;
-      const a = Math.min(1, m.v[k] * 1.2) * ap * Math.pow(1 - s, 1.5);
-      const nx = x + m.vx[k] * se * cols * 0.05 + Math.sin(r * 30 + T) * se * 2, ny = y - (0.3 + r) * se * rows * 0.09;
-      const kk = s > 0.05 ? Math.max(1, Math.round(1 + 12 * a * (1 - 0.6 * s))) : 10 + Math.round(3 * m.v[k]);
-      // gotik yilbasi: buzlu gumus harfler, mor-gece gölgesi, uzerinden gecen altin parilti, karli ust kenar
-      const q = m.rel[k], band = ((T * 0.32) % 1.7 - 0.35) * cols, gl = Math.exp(-(((x - band - (y - m.y[0]) * 0.6) / 5) ** 2)) * (1 - s);
-      let cr = 232 - 92 * q, cg = 236 - 112 * q, cb = 250 - 52 * q;
-      cr += (255 - cr) * gl; cg += (214 - cg) * gl; cb += (140 - cb) * gl;
-      if (s < 0.05) put(nx + 1, ny + 1, 3, 70, 34, 96, a * 0.9);   // derinlik golgesi
-      if (m.cap[k]) put(nx, ny, kk, 250, 252, 255, a);
-      else put(nx, ny, kk, cr, cg, cb, a);
-    }
     // susler: yaziyla gelir, yaziyla kaybolur
     const ds = smooth((T - OPEN.txt1 - 0.6) / 2.4);
     for (const o of m.deco) {
@@ -1463,7 +1480,11 @@ class Sound {
     const rumble = ctx.createBufferSource(); rumble.buffer = this.noise; rumble.loop = true; rumble.playbackRate.value = 0.5;
     this.rumbleG = ctx.createGain(); this.rumbleG.gain.value = 0;
     rumble.connect(this.filt("lowpass", 180)).connect(this.rumbleG).connect(this.sfx);
-    roar.start(); rumble.start();
+    // donus ruzgari: mektubun donus hiziyla birebir artip azalir
+    const wind = ctx.createBufferSource(); wind.buffer = this.noise; wind.loop = true;
+    this.windBP = this.filt("bandpass", 400, 1.4); this.windG = ctx.createGain(); this.windG.gain.value = 0;
+    wind.connect(this.windBP).connect(this.windG).connect(this.sfx);
+    roar.start(); rumble.start(); wind.start();
     if (ctx.state !== "running") ctx.resume();
   }
   setOn(v) { this.on = v; if (this.master) this.master.gain.setTargetAtTime(v ? 0.9 : 0, this.ctx.currentTime, 0.08); }
@@ -1548,6 +1569,9 @@ class Sound {
         this.thump(w, 0.9); this.thump(w + 0.19 * BEAT, 0.55);
       }
     }
+    const wv = Math.min(1, st.wind || 0);
+    this.windG.gain.setTargetAtTime(0.5 * wv * wv, now, 0.05);
+    this.windBP.frequency.setTargetAtTime(280 + 1100 * wv, now, 0.05);
     // yanma: ugultu + seyrek citirtilar
     const fi = Math.min(1, st.crackle);
     this.roarG.gain.setTargetAtTime(0.42 * fi, now, 0.25); this.rumbleG.gain.setTargetAtTime(0.55 * fi, now, 0.3);
@@ -1584,7 +1608,7 @@ if (document.fonts) Promise.all([document.fonts.load(`60px ${SCRIPT}`), document
 const cam = {yaw: 0, pitch: INTRO_PITCH, zoom: 1, vy: 0, vp: 0};
 let t = 0, paused = false, dragging = false, lastInput = -1e9, last = performance.now();
 // sahne: "intro" (mektup) -> "open" (acilis, alev, cicegin dogusu) -> "loop" (buket dongusu)
-let bqWarm = false;
+let bqWarm = false, prevYaw = 0, windV = 0;
 let phase = "intro", tI = 0, tO = 0, idleT = IDLE0, yawBase = 0, yawFront = 0, pitchOpen = INTRO_PITCH;
 const pointers = new Map(); let pinch0 = 0, zoom0 = 1;
 const clampPitch = p => Math.min(1.45, Math.max(-0.15, p));
@@ -1724,6 +1748,35 @@ function introCamera(dt) {
 }
 
 const textOverlay = R => letter.overlay(R);
+// "Aleyna Seni Seviyorum": gotik yazi, cicekle ayni gul paleti; derinlikten 3D olceklenerek gelir, harf harf dagilir
+const loveEl = document.getElementById("love"), loveLetters = [];
+loveEl.querySelectorAll(".w").forEach(w => {
+  const nodes = [...w.childNodes]; w.textContent = "";
+  for (const n of nodes) {
+    if (n.nodeType === 1) { w.appendChild(n); continue; }
+    for (const ch of n.textContent) {
+      const sp = document.createElement("span"); sp.textContent = ch; if (loveLetters.length % 3 === 1) sp.className = "p";
+      sp.r = [Math.random(), Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1]; w.appendChild(sp); loveLetters.push(sp);
+    }
+  }
+});
+let loveShown = false;
+function updateLove() {
+  const T = tO, on = phase === "open" && T > OPEN.txt0 - 0.1 && T < OPEN.end;
+  if (on !== loveShown) { loveShown = on; loveEl.style.visibility = on ? "visible" : "hidden"; }
+  if (!on) return;
+  const e = smooth((T - OPEN.txt0) / 1.8), bo = 1 + 2.2 * Math.pow(e - 1, 3) + 1.2 * Math.pow(e - 1, 2);
+  const Sc = (0.2 + 0.8 * bo) * (1 + 0.025 * Math.sin(T * 1.6)), ang = 1.1 * (1 - e) + 0.1 * Math.sin(T * 0.9) * e;
+  loveEl.style.transform = `perspective(800px) translateZ(${(-260 * (1 - e)).toFixed(1)}px) rotateX(${(ang * 57.3).toFixed(2)}deg) scale(${Sc.toFixed(3)})`;
+  const N = loveLetters.length;
+  loveLetters.forEach((sp, i) => {
+    const [r, vx, vy, vr] = sp.r, ap = smooth((T - OPEN.txt0 - 0.7 * i / N - 0.2 * r) / 0.6);
+    const s = clamp01((T - OPEN.txt1 - 1.3 * i / N - 0.6 * r) / 2.6), se = s * s;
+    sp.style.opacity = (ap * Math.pow(1 - s, 1.5)).toFixed(3);
+    sp.style.transform = s > 0 ? `translate3d(${(vx * 70 * se).toFixed(1)}px, ${(-(40 + 90 * r) * se).toFixed(1)}px, ${(vy * 120 * se).toFixed(1)}px) rotate(${(vr * 90 * se).toFixed(1)}deg) scale(${(1 - 0.5 * s).toFixed(3)})` : "";
+    sp.style.filter = s > 0.05 ? `blur(${(s * 3).toFixed(2)}px)` : "";
+  });
+}
 let fpsT = 0, fpsN = 0; window.__fps = 0;
 function step(dt, now) {
   const run = paused ? 0 : dt;
@@ -1745,14 +1798,16 @@ function step(dt, now) {
     if (now - lastInput > 4000) cam.yaw += dt * 2 * Math.PI / 40;
   }
   updateHint();
-  if (phase !== "loop" && !bqWarm) bqWarm = !bq.warm();
+  if (phase !== "loop" && !bqWarm && !bq.warm()) { bqWarm = true; bq.scene(3, bufA, bufB, false); }   // ilk cicek karesi de onceden isinsin
   { const {cols, rows, cw, ch} = renderer, asp = ch / cw, K = ZOOM * Math.min(rows, cols / asp) * cam.zoom * zmul;
     letter.res = [Math.max(40, Math.min(TW, Math.round(EW * K * asp))), Math.max(26, Math.min(TH, Math.round(EH * K)))]; }
   letter.update(phase, tI, tO, run, cam.yaw, cam.pitch);
+  // mektubun donus hizi (ruzgar sesi icin), titremesin diye yumusatilir
+  const yv = Math.abs(cam.yaw - prevYaw) / Math.max(dt, 1e-3); prevYaw = cam.yaw;
+  windV += (Math.min(1, yv / 2.2) - windV) * Math.min(1, dt * 12);
   if (!paused) {
-    const back = phase === "intro" && Math.cos(cam.yaw) * Math.cos(cam.pitch) < 0;
     sound.update({tt: tI + tO, heart: phase === "intro" && letter.heartA > 0.5, theme: phase === "loop" || (phase === "open" && tO > 3.2) ? 2 : 1,
-                  crackle: (letter.burn > 0.001 ? (phase === "intro" ? 0.3 : 1) : 0) + letter.fireLevel + (back ? 0.12 : 0)}, run);
+                  crackle: (letter.burn > 0.001 ? (phase === "intro" ? 0.3 : 1) : 0) + letter.fireLevel, wind: phase === "intro" ? windV : 0}, run);
   }
   let parts = [];
   if (phase === "open" && tO >= OPEN.bloom) {
@@ -1763,6 +1818,7 @@ function step(dt, now) {
     bufA.xf = [0.32 + 0.68 * e, 0, oy, 0.2 * (1 - e)];
   } else if (phase === "loop") { bufA.xf = null; parts = bq.scene(t, bufA, bufB, t >= PERIOD); }
   parts = parts.concat(letter.parts());
+  updateLove();
   renderer.render(parts, cam.yaw, cam.pitch, cam.zoom * zmul, {env: letter.active ? letter : null, overlay: phase === "open" ? textOverlay : null, fire: letter.fire, dt: paused ? 0 : dt});
 }
 function frame(now) {
