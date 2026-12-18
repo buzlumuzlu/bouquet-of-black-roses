@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Siyah gül buketi 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap" rel="stylesheet">
 <meta name="claude:search" content="Tarayıcıda gerçek zamanlı çizilen, ASCII karakterlerden oluşan 3D siyah gül ve lilyum buketi. Fareyle sürükleyerek döndürülür, tekerlekle yakınlaştırılır; buket parçacıklardan oluşup açar, yarı saydam kağıda sarılır ve kor gibi parçacıklara dağılıp kesintisiz döngüde yeniden başlar. Karanlık, tam ekran bir ASCII art / generative art sahnesi.">
 <style>
 :root{color-scheme:dark}
@@ -13,6 +16,7 @@ html,body{height:100%;margin:0;overscroll-behavior:none;background:#000;touch-ac
 body{color:#a8979f;font:14px/1.4 Georgia,serif;overflow:hidden;position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none;-webkit-touch-callout:none}
 canvas.drag{cursor:grabbing}
+canvas.heart{cursor:pointer}
 #hint{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));font-size:clamp(11px,3.2vw,14px);margin:0;text-align:center;font-style:italic;opacity:.6;transition:opacity 1.2s;pointer-events:none;padding:0 12px}
 body.idle #hint,body.idle button{opacity:0}
 button{position:fixed;top:12px;width:44px;height:44px;border:1px solid #3a2a33;border-radius:50%;background:#0b0709;color:#b9a9b2;font-size:17px;cursor:pointer;opacity:.6;transition:opacity 1.2s}
@@ -36,7 +40,7 @@ const RING1 = 6, RING2 = 11, ROSE_SIZE = 0.58, LILY_SIZE = 0.62;
 const LILIES = {"1,1": 2, "1,4": 1, "2,0": 1, "2,4": 2, "2,7": 1};   // 1 siyah, 2 pembe
 const ZOOM = 0.27, PITCH0 = 0.62, YAW0 = 0.6;
 const PERIOD = 15, FIRST_BUD = 2.4, SPREAD = 2.4, T_HOLD_END = 11.5, LIFE_IN = 1.6, LIFE_OUT = 2.2;
-const LEVELS = 48;
+const LEVELS = 48, XF0 = [1, 0, 0, 0];
 
 const PAL = [
   [[0,4,2,4],[.25,26,16,21],[.45,55,34,44],[.65,95,64,78],[.82,132,104,116],[1,196,186,192]],      // 0 gul
@@ -45,6 +49,8 @@ const PAL = [
   [[0,6,6,7],[.3,40,38,43],[.55,92,89,96],[.8,160,156,165],[1,222,218,226]],                      // 3 kagit
   [[0,2,4,3],[.4,14,24,18],[.7,34,52,40],[1,100,122,106]],                                        // 4 sap
   [[0,8,1,3],[.25,60,4,12],[.45,125,8,24],[.65,185,20,38],[.82,235,70,85],[1,255,205,210]],       // 5 kor
+  [[0,6,0,2],[.3,70,2,12],[.6,165,8,28],[.82,230,32,50],[.94,255,90,100],[1,255,180,180]],          // 6 kalp
+  [[0,0,0,0],[.18,70,4,2],[.38,165,22,4],[.58,238,86,10],[.78,255,170,46],[1,255,244,200]],        // 7 alev
 ];
 // 256 basamakli renk tablolari
 const LUT = PAL.map(p => {
@@ -335,11 +341,11 @@ class Bouquet {
       } else { part[i] = 0; alpha[i] = Math.max(0, 1 - a / 0.35); }
     }
   }
-  scene(t, bufA, bufB) {
+  scene(t, bufA, bufB, allowPrev = true) {
     const ct = ((t % PERIOD) + PERIOD) % PERIOD, parts = [bufA];
     if (ct < T_HOLD_END) this.bloomState(ct, bufA); else this.dissolveState(ct - T_HOLD_END, bufA);
     const prev = ct + PERIOD - T_HOLD_END;
-    if (prev < this.dissolveLen) { this.dissolveState(prev, bufB); parts.push(bufB); }
+    if (allowPrev && prev < this.dissolveLen) { this.dissolveState(prev, bufB); parts.push(bufB); }
     return parts;
   }
 }
@@ -383,11 +389,19 @@ class Renderer {
     const n = this.cols * this.rows;
     const F = () => new Float32Array(n);
     Object.assign(this, {zb: F(), gr: F(), ag: F(), mg: new Int8Array(n), fg: new Uint8Array(n),
-      pz: F(), pg: F(), pa: F(), tmp: [F(), F(), F(), new Int8Array(n), new Uint8Array(n)],
+      pz: F(), pg: F(), pa: F(), rgb: new Uint32Array(n), tmp: [F(), F(), F(), new Int8Array(n), new Uint8Array(n), new Uint32Array(n)],
       ci: new Uint8Array(n), col: new Float32Array(n * 3)});
+    this.gen = (this.gen || 0) + 1;
     this.SG = 170; this.smap = new Float32Array(this.SG * this.SG); this.smap2 = new Float32Array(this.SG * this.SG);
   }
-  render(parts, yaw, pitch, zoom) {
+  // dunya noktasini ekran (CSS piksel) koordinatina cevirir; 3. deger: birim basina piksel
+  project(x, y, z) {
+    const {cy, sy, cp, sp, K, asp} = this.cam; z += 0.62;
+    const x1 = cy * x - sy * y, y1 = sy * x + cy * y, z2 = sp * y1 + cp * z, r = this.cv.getBoundingClientRect();
+    const fx = r.width / this.w, fy = r.height / this.h;
+    return [r.left + (this.cols / 2 + x1 * K * asp) * this.cw * fx, r.top + (this.rows / 2 - z2 * K) * this.ch * fy, K * asp * this.cw * fx];
+  }
+  render(parts, yaw, pitch, zoom, extra) {
     const {cols, rows, cw, ch} = this, n = cols * rows;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     // isik kameraya gore sabit
@@ -395,6 +409,7 @@ class Renderer {
     let ly = cp * l1 + sp * l2; const lz = -sp * l1 + cp * l2;
     const lx = cy * l0 + sy * ly; ly = -sy * l0 + cy * ly;
     const ll = Math.hypot(lx, ly, lz), Lx = lx / ll, Ly = ly / ll, Lz = lz / ll;
+    this.light = [Lx, Ly, Lz];
 
     // golge haritasi (isik yonunden derinlik)
     const G = this.SG, ext = 1.9, sm = this.smap, sm2 = this.smap2; sm.fill(Infinity);
@@ -403,10 +418,10 @@ class Renderer {
     const e2x = Ly * e1z - Lz * e1y, e2y = Lz * e1x - Lx * e1z, e2z = Lx * e1y - Ly * e1x;
     const sc = G / (2 * ext);
     for (const B of parts) {
-      const {P, alpha, part, mat} = B;
+      const {P, alpha, part, mat} = B, xf = B.xf || XF0, s = xf[0], ox = xf[1], oy = xf[2], oz = xf[3];
       for (let i = 0; i < alpha.length; i += 2) {
         if (alpha[i] <= 0.5 || part[i] || mat[i] === 3) continue;
-        const j = i * 3, x = P[j], y = P[j + 1], z = P[j + 2];
+        const j = i * 3, x = P[j] * s + ox, y = P[j + 1] * s + oy, z = (P[j + 2] + 0.62) * s - 0.62 + oz;
         const u = Math.min(G - 1, Math.max(0, ((x * e1x + y * e1y + z * e1z + ext) * sc) | 0));
         const v = Math.min(G - 1, Math.max(0, ((x * e2x + y * e2y + z * e2z + ext) * sc) | 0));
         const d = -(x * Lx + y * Ly + z * Lz), c = u * G + v;
@@ -424,11 +439,14 @@ class Renderer {
     const {zb, gr, ag, mg, fg, pz, pg, pa} = this;
     zb.fill(Infinity); pz.fill(Infinity);
     const asp = ch / cw, K = ZOOM * Math.min(rows, cols / asp) * zoom;   // dar (dikey) ekranlarda genislige sigdir
+    this.cam = {cy, sy, cp, sp, K, asp};
+    if (extra && extra.env) extra.env.raycast(this, cy, sy, cp, sp, K, asp);
     for (const B of parts) {
-      const {P, N, ao, alpha, part, mat} = B;
+      const {P, N, ao, alpha, part, mat} = B, xf = B.xf || XF0, s = xf[0], ox = xf[1], oy = xf[2], oz = xf[3];
+      const amb = B.amb || 0.22, selfLit = !!B.amb;
       for (let i = 0; i < alpha.length; i++) {
         const al = alpha[i]; if (al <= 0.01) continue;
-        const j = i * 3, x = P[j], y = P[j + 1], z = P[j + 2] + 0.62;
+        const j = i * 3, x = P[j] * s + ox, y = P[j + 1] * s + oy, zw = (P[j + 2] + 0.62) * s - 0.62 + oz, z = zw + 0.62;
         const x1 = cy * x - sy * y, y1 = sy * x + cy * y;
         const y2 = cp * y1 - sp * z, z2 = sp * y1 + cp * z;
         const px = (cols / 2 + x1 * K * asp) | 0, py = (rows / 2 - z2 * K) | 0;
@@ -436,35 +454,38 @@ class Renderer {
         const c = py * cols + px, isPaper = mat[i] === 3, isPart = part[i];
         if (isPaper && !isPart) { if (y2 >= pz[c]) continue; }
         else if (y2 >= zb[c]) continue;
-        // aydinlatma
-        const nx = N[j], ny = N[j + 1], nz = N[j + 2];
-        const ndl = Math.abs(nx * Lx + ny * Ly + nz * Lz);
         let br;
-        if (isPaper) {
-          const ny2 = cp * (sy * nx + cy * ny) - sp * nz;
-          br = (0.48 + 0.40 * ndl) * ao[i] * (ny2 < 0 ? 0.55 : 1);
-        } else { const s4 = ndl ** 4, s32 = (s4 * s4) ** 4; br = (0.22 + 0.78 * ndl) * ao[i] + s32 * 0.10 * ao[i]; }
-        // golge
-        const u = Math.min(G - 1, Math.max(0, ((x * e1x + y * e1y + P[j + 2] * e1z + ext) * sc) | 0));
-        const v = Math.min(G - 1, Math.max(0, ((x * e2x + y * e2y + P[j + 2] * e2z + ext) * sc) | 0));
-        const occ = -(x * Lx + y * Ly + P[j + 2] * Lz) - sm2[u * G + v];
-        if (occ > 0.05) br *= 1 - SHADOW * Math.min(1, (occ - 0.05) / 0.10);
-        br = Math.min(1, br * EXPOSURE);
+        if (mat[i] === 7) br = Math.min(1, ao[i]);   // alev kendi isigini verir
+        else {
+          // aydinlatma
+          const nx = N[j], ny = N[j + 1], nz = N[j + 2];
+          const ndl = Math.abs(nx * Lx + ny * Ly + nz * Lz);
+          if (isPaper) {
+            const ny2 = cp * (sy * nx + cy * ny) - sp * nz;
+            br = (0.48 + 0.40 * ndl) * ao[i] * (ny2 < 0 ? 0.55 : 1);
+          } else { const s4 = ndl ** 4, s32 = (s4 * s4) ** 4; br = (amb + (1 - amb) * ndl) * ao[i] + s32 * 0.10 * ao[i]; }
+          // golge
+          const u = Math.min(G - 1, Math.max(0, ((x * e1x + y * e1y + zw * e1z + ext) * sc) | 0));
+          const v = Math.min(G - 1, Math.max(0, ((x * e2x + y * e2y + zw * e2z + ext) * sc) | 0));
+          const occ = -(x * Lx + y * Ly + zw * Lz) - sm2[u * G + v];
+          if (occ > 0.05 && !selfLit) br *= 1 - SHADOW * Math.min(1, (occ - 0.05) / 0.10);
+          br = Math.min(1, br * EXPOSURE);
+        }
         if (isPaper && !isPart) { pz[c] = y2; pg[c] = br; pa[c] = al; }
         else { zb[c] = y2; gr[c] = br; ag[c] = al; mg[c] = mat[i]; fg[c] = isPart; }
       }
     }
 
     // delik doldurma (seyrek noktalar arasindan arkasi gorunmesin)
-    const [tz, tg, ta, tm, tf] = this.tmp;
+    const [tz, tg, ta, tm, tf, trgb] = this.tmp, rgb = this.rgb;
     for (const step of [1, cols, 1]) {
-      tz.set(zb); tg.set(gr); ta.set(ag); tm.set(mg); tf.set(fg);
+      tz.set(zb); tg.set(gr); ta.set(ag); tm.set(mg); tf.set(fg); trgb.set(rgb);
       for (let y = 1; y < rows - 1; y++) for (let x = 1; x < cols - 1; x++) {
         const c = y * cols + x, a = c - step, b = c + step;
         const za = tf[a] ? Infinity : tz[a], zbb = tf[b] ? Infinity : tz[b];
         if (Math.max(za, zbb) < tz[c] - 0.04) {
           const s = za <= zbb ? a : b;
-          zb[c] = tz[s]; gr[c] = tg[s]; ag[c] = ta[s]; mg[c] = tm[s]; fg[c] = tf[s];
+          zb[c] = tz[s]; gr[c] = tg[s]; ag[c] = ta[s]; mg[c] = tm[s]; fg[c] = tf[s]; rgb[c] = trgb[s];
         }
       }
     }
@@ -482,10 +503,14 @@ class Renderer {
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
       const c = y * cols + x, fm = isFinite(zb[c]), pm = isFinite(pz[c]);
       let r = 0, gg = 0, bb = 0, k = 0;
-      if (fm) {
+      if (fm && mg[c] === 8) {   // mektup yuzeyi: dogrudan renk
+        const v = rgb[c], a = ag[c] * 1.25;
+        r = (v & 255) * a; gg = (v >> 8 & 255) * a; bb = (v >> 16 & 255) * a;
+        k = 1 + Math.round(gr[c] * 12);
+      } else if (fm) {
         const ol = fg[c] ? 0 : Math.min(1, Math.max(0, (dzAt(zb, c, x, y) - 0.06) / 0.10));
         const g = Math.min(1, Math.max(0.02, gr[c] * (1 - 0.85 * ol)));
-        const lut = LUT[fg[c] ? (mg[c] === 3 ? 3 : 5) : mg[c]], li = (g * 255) | 0, a = ag[c];
+        const lut = LUT[fg[c] ? (mg[c] === 3 ? 3 : mg[c] === 7 ? 7 : 5) : mg[c]], li = (g * 255) | 0, a = ag[c];
         r = lut[li * 3] * a; gg = lut[li * 3 + 1] * a; bb = lut[li * 3 + 2] * a;
         k = 3 + Math.round(g * nch);
       }
@@ -499,6 +524,7 @@ class Renderer {
       }
       ci[c] = k; col[c * 3] = r; col[c * 3 + 1] = gg; col[c * 3 + 2] = bb;
     }
+    if (extra && extra.overlay) extra.overlay(this);
 
     // karakterleri piksellere yerlestir
     const D = this.img.data, W = this.w; D.set(this.bg);
@@ -518,30 +544,681 @@ class Renderer {
   }
 }
 
+// ---------------------------------------------------------------- mektup (giris sahnesi)
+const EW = 2.6, EH = 1.7, EF = 0.58 * EH, EPS = 0.006, DBACK = 0.3;
+const TW = 416, TH = 272, APX = TW / 2, APY = Math.round(0.58 * TH);
+const BEAT = 1.15, INTRO_PITCH = 0.1, IDLE0 = 2.5, SEAL_R = 40;
+const SCRIPT = '"Great Vibes", "Pinyon Script", "Segoe Script", "Brush Script MT", cursive';
+const LOVE = "Aleyna Seni Seviyorum", FOR = "for Aleyna";
+// acilis zaman cizelgesi (saniye, kalbe tiklandiktan sonra)
+const OPEN = {swell: 0.5, flap0: 0.35, flap1: 1.9, bloom: 1.0, burn0: 2.6, burn1: 6.2, cam0: 2.4, cam1: 6.0, free: 6.5, txt0: 4.2, txt1: 8.8, end: 13.5};
+const clamp01 = x => x < 0 ? 0 : x > 1 ? 1 : x;
+// kalp atisi: "lub-dub"
+function beatAt(tt) {
+  let ph = (tt % BEAT) / BEAT; if (ph > 0.8) ph -= 1;
+  return Math.exp(-(((ph - 0.03) / 0.055) ** 2)) + 0.6 * Math.exp(-(((ph - 0.22) / 0.06) ** 2));
+}
+function makeNoise(seed) {
+  const rng = makeRng(seed), G = 64, g = new Float32Array(G * G);
+  for (let i = 0; i < G * G; i++) g[i] = rng();
+  const at = (x, y) => g[(((y % G) + G) % G) * G + (((x % G) + G) % G)];
+  const n = (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1);
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  };
+  return (x, y) => n(x, y) * 0.55 + n(x * 2.1 + 17, y * 2.1 + 3) * 0.3 + n(x * 4.3 + 5, y * 4.3 + 11) * 0.15;
+}
+function canvas2d(w = TW, h = TH) { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d", {willReadFrequently: true})]; }
+function heartPath(c, x, y, s) {
+  const h = s / 2; c.beginPath(); c.moveTo(x, y + 0.9 * h);
+  c.bezierCurveTo(x - 1.15 * h, y + 0.1 * h, x - 0.6 * h, y - 0.85 * h, x, y - 0.3 * h);
+  c.bezierCurveTo(x + 0.6 * h, y - 0.85 * h, x + 1.15 * h, y + 0.1 * h, x, y + 0.9 * h);
+}
+// bir cizginin s0..s1 uzunluk araligini ciz
+function drawSub(c, ch, s0, s1) {
+  s0 = Math.max(0, s0); s1 = Math.min(ch.len, s1); if (s1 <= s0) return;
+  const {pts, cum} = ch; let started = false; c.beginPath();
+  for (let i = 1; i < pts.length; i++) {
+    if (cum[i] < s0) continue;
+    const a = cum[i - 1], b = cum[i], f0 = clamp01((s0 - a) / (b - a || 1)), f1 = clamp01((s1 - a) / (b - a || 1));
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+    if (!started) { c.moveTo(x0 + (x1 - x0) * f0, y0 + (y1 - y0) * f0); started = true; }
+    c.lineTo(x0 + (x1 - x0) * f1, y0 + (y1 - y0) * f1);
+    if (b >= s1) break;
+  }
+  c.stroke();
+}
+// cyber sigilism: simetrik, dikenli, muhure akan kanallar
+function buildSigils(seed) {
+  const rng = makeRng(seed), half = [];
+  const starts = [[18, 30], [18, 100], [18, 172], [18, 240], [74, 254], [150, 254], [70, 18], [148, 18]];
+  for (const [sx, sy] of starts) {
+    const ang = Math.atan2(sy - APY, sx - APX) + rng.uniform(-0.22, 0.22);
+    const ex = APX + Math.cos(ang) * (SEAL_R - 2), ey = APY + Math.sin(ang) * (SEAL_R - 2);
+    const dx = ex - sx, dy = ey - sy, L = Math.hypot(dx, dy), px = -dy / L, py = dx / L;
+    const b1 = rng.uniform(-0.32, 0.32) * L, b2 = rng.uniform(-0.26, 0.26) * L;
+    const c1 = [sx + dx * 0.3 + px * b1, sy + dy * 0.3 + py * b1], c2 = [sx + dx * 0.7 + px * b2, sy + dy * 0.7 + py * b2];
+    const pts = [];
+    for (let i = 0; i <= 44; i++) {
+      const u = i / 44, v = 1 - u;
+      pts.push([v * v * v * sx + 3 * v * v * u * c1[0] + 3 * v * u * u * c2[0] + u * u * u * ex,
+                v * v * v * sy + 3 * v * v * u * c1[1] + 3 * v * u * u * c2[1] + u * u * u * ey]);
+    }
+    const th = [], br = [];
+    for (let i = 4; i < 38; i += 3 + (rng() * 4 | 0)) {
+      const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], tx = x1 - x0, ty = y1 - y0, tl = Math.hypot(tx, ty) || 1;
+      const side = rng() < 0.5 ? 1 : -1, nx = -ty / tl * side, ny = tx / tl * side, len = rng.uniform(6, 14);
+      th.push([x0 - tx / tl * 2, y0 - ty / tl * 2, x1 + tx / tl * 3, y1 + ty / tl * 3, x0 + nx * len + tx / tl * len * 0.8, y0 + ny * len + ty / tl * len * 0.8]);
+      if (rng() < 0.35) {
+        const bl = rng.uniform(18, 34), s2 = -side;
+        br.push([x0, y0, x0 - ty / tl * s2 * bl * 0.7 - tx / tl * bl * 0.2, y0 + tx / tl * s2 * bl * 0.7 - ty / tl * bl * 0.2,
+                 x0 - ty / tl * s2 * bl * 0.8 + tx / tl * bl * 0.6, y0 + tx / tl * s2 * bl * 0.8 + ty / tl * bl * 0.6]);
+      }
+    }
+    half.push({pts, th, br});
+  }
+  const mir = a => a.map((v, i) => (i % 2 ? v : TW - v)), out = [];
+  for (const h of half) { out.push(h); out.push({pts: h.pts.map(([x, y]) => [TW - x, y]), th: h.th.map(mir), br: h.br.map(mir)}); }
+  for (const ch of out) {
+    ch.cum = [0];
+    for (let i = 1; i < ch.pts.length; i++) ch.cum.push(ch.cum[i - 1] + Math.hypot(ch.pts[i][0] - ch.pts[i - 1][0], ch.pts[i][1] - ch.pts[i - 1][1]));
+    ch.len = ch.cum[ch.cum.length - 1];
+    ch.path = new Path2D(); ch.pts.forEach(([x, y], i) => (i ? ch.path.lineTo(x, y) : ch.path.moveTo(x, y)));
+  }
+  return out;
+}
+function drawHolly(c, x, y, s, rot) {
+  c.save(); c.translate(x, y); c.rotate(rot); c.scale(s, s);
+  for (const a of [-0.55, 0.65, 2.3]) {
+    c.save(); c.rotate(a); c.beginPath(); c.moveTo(0, 0);
+    for (let i = 1; i <= 6; i++) c.lineTo(i * 4.2, (i % 2 ? -1 : -0.4) * (7 - Math.abs(i - 3.2) * 1.2));
+    c.lineTo(27, 0);
+    for (let i = 6; i >= 1; i--) c.lineTo(i * 4.2, (i % 2 ? 1 : 0.4) * (7 - Math.abs(i - 3.2) * 1.2));
+    c.closePath(); c.fillStyle = "#1b3a26"; c.fill(); c.strokeStyle = "#356b46"; c.lineWidth = 1.2; c.stroke();
+    c.beginPath(); c.moveTo(2, 0); c.lineTo(25, 0); c.strokeStyle = "#3f7a52"; c.lineWidth = 1; c.stroke(); c.restore();
+  }
+  for (const [bx, by] of [[0, 0], [6, -3], [1, -7]]) {
+    c.beginPath(); c.arc(bx, by, 3.8, 0, 7); c.fillStyle = "#a3122a"; c.fill();
+    c.beginPath(); c.arc(bx - 1.2, by - 1.2, 1.1, 0, 7); c.fillStyle = "#ff8296"; c.fill();
+  }
+  c.restore();
+}
+function drawBauble(c, x, y0, len, r, hue) {
+  c.strokeStyle = "#6e5a66"; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y0 + len); c.stroke();
+  c.fillStyle = "#b3a6ad"; c.fillRect(x - 3, y0 + len, 6, 4);
+  const cy = y0 + len + 4 + r, g = c.createRadialGradient(x - r * 0.35, cy - r * 0.35, 1, x, cy, r);
+  g.addColorStop(0, hue[0]); g.addColorStop(0.5, hue[1]); g.addColorStop(1, hue[2]);
+  c.beginPath(); c.arc(x, cy, r, 0, 7); c.fillStyle = g; c.fill();
+  c.strokeStyle = "rgba(220,200,210,0.35)"; c.lineWidth = 1; c.beginPath(); c.ellipse(x, cy, r, r * 0.3, 0, 0, 7); c.stroke();
+}
+function drawFlake(c, x, y, r, a) {
+  c.strokeStyle = `rgba(215,200,212,${a})`; c.lineWidth = 1.2; c.beginPath();
+  for (let k = 0; k < 6; k++) {
+    const q = k * Math.PI / 3, ux = Math.cos(q), uy = Math.sin(q);
+    c.moveTo(x, y); c.lineTo(x + ux * r, y + uy * r);
+    const bx = x + ux * r * 0.55, by = y + uy * r * 0.55;
+    for (const s of [-1, 1]) { const q2 = q + s * 0.7; c.moveTo(bx, by); c.lineTo(bx + Math.cos(q2) * r * 0.35, by + Math.sin(q2) * r * 0.35); }
+  }
+  c.stroke();
+}
+function drawCorner(c, x, y, sx, sy) {
+  c.save(); c.translate(x, y); c.scale(sx, sy); c.strokeStyle = "#8a7280"; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(0, 40); c.lineTo(0, 0); c.lineTo(40, 0);
+  c.moveTo(7, 30); c.quadraticCurveTo(7, 7, 30, 7); c.moveTo(0, 0); c.lineTo(15, 15);
+  c.moveTo(40, 0); c.lineTo(46, -4); c.moveTo(0, 40); c.lineTo(-4, 46); c.stroke();
+  c.fillStyle = "#a08a96"; c.beginPath(); c.moveTo(15, 10); c.lineTo(20, 15); c.lineTo(15, 20); c.lineTo(10, 15); c.closePath(); c.fill();
+  c.restore();
+}
+function gothicBg(c, a) {
+  const g = c.createRadialGradient(APX, TH * 0.55, 20, APX, TH * 0.55, TW * 0.72);
+  g.addColorStop(0, "#2d1a22"); g.addColorStop(1, "#110a0e"); c.fillStyle = g; c.fillRect(0, 0, TW, TH);
+  c.strokeStyle = `rgba(80,52,66,${a})`; c.lineWidth = 1; c.beginPath();
+  for (let k = -TH; k < TW; k += 22) { c.moveTo(k, 0); c.lineTo(k + TH, TH); c.moveTo(k + TH, 0); c.lineTo(k, TH); }
+  c.stroke();
+  c.strokeStyle = "#6e5864"; c.lineWidth = 2.5; c.strokeRect(9, 9, TW - 18, TH - 18);
+  c.strokeStyle = "#3e2c36"; c.lineWidth = 1.5; c.strokeRect(16, 16, TW - 32, TH - 32);
+  drawCorner(c, 9, 9, 1, 1); drawCorner(c, TW - 9, 9, -1, 1); drawCorner(c, 9, TH - 9, 1, -1); drawCorner(c, TW - 9, TH - 9, -1, -1);
+}
+function drawPerson(c, x, base, dir, long) {
+  c.fillStyle = "#050103";
+  c.beginPath(); c.moveTo(x - 18, base); c.quadraticCurveTo(x - 17, base - 22, x - 6, base - 26); c.lineTo(x + 6, base - 26);
+  c.quadraticCurveTo(x + 17, base - 22, x + 18, base); c.closePath(); c.fill();
+  c.fillRect(x - 3.5, base - 33, 7, 9);
+  const hx = x + 2 * dir, hy = base - 41;
+  c.beginPath(); c.ellipse(hx, hy, 8.5, 10, 0, 0, 7); c.fill();
+  c.beginPath(); c.moveTo(hx + 7.5 * dir, hy - 3); c.lineTo(hx + 11 * dir, hy + 1.5); c.lineTo(hx + 7.5 * dir, hy + 4); c.fill();
+  if (long) {
+    c.beginPath(); c.ellipse(hx - 5 * dir, hy + 7, 7, 15, 0.25 * dir, 0, 7); c.fill();
+    c.beginPath(); c.ellipse(hx - dir, hy - 5, 10, 7, 0, 0, 7); c.fill();
+  } else { c.beginPath(); c.ellipse(hx - 1.5 * dir, hy - 6, 9, 5.5, 0, 0, 7); c.fill(); }
+  c.strokeStyle = "rgba(255,105,150,0.7)"; c.lineWidth = 1.4; c.beginPath();
+  if (dir > 0) c.arc(hx, hy, 10, Math.PI * 0.85, Math.PI * 1.55); else c.arc(hx, hy, 10, -Math.PI * 0.55, Math.PI * 0.15);
+  c.stroke();
+}
+
+class FirePool {
+  constructor(n) {
+    this.n = n; this.k = 0;
+    this.V = new Float32Array(n * 3); this.life = new Float32Array(n); this.max = new Float32Array(n);
+    this.buf = {P: new Float32Array(n * 3), N: new Float32Array(n * 3), ao: new Float32Array(n), alpha: new Float32Array(n),
+                part: new Uint8Array(n).fill(1), mat: new Int8Array(n).fill(7)};
+    this.live = 0;
+  }
+  spawn(x, y, z, vx, vy, vz, life) {
+    const i = this.k, j = i * 3; this.k = (this.k + 1) % this.n;
+    const P = this.buf.P; P[j] = x; P[j + 1] = y; P[j + 2] = z;
+    this.V[j] = vx; this.V[j + 1] = vy; this.V[j + 2] = vz; this.life[i] = life; this.max[i] = life;
+  }
+  clear() { this.life.fill(0); this.buf.alpha.fill(0); this.live = 0; }
+  step(dt, tt) {
+    const {P, ao, alpha} = this.buf, V = this.V; let live = 0;
+    if (!dt) { for (let i = 0; i < this.n; i++) if (this.life[i] > 0) live++; this.live = live; return; }
+    const drag = Math.exp(-dt * 1.6);
+    for (let i = 0; i < this.n; i++) {
+      if (this.life[i] <= 0) { alpha[i] = 0; continue; }
+      this.life[i] -= dt; live++;
+      const j = i * 3;
+      V[j] = V[j] * drag + Math.sin(P[j + 2] * 7 + tt * 3 + i) * 0.5 * dt;
+      V[j + 1] = V[j + 1] * drag + Math.cos(P[j] * 6 + tt * 2.3 + i) * 0.3 * dt;
+      V[j + 2] = V[j + 2] * drag + 0.9 * dt;
+      P[j] += V[j] * dt; P[j + 1] += V[j + 1] * dt; P[j + 2] += V[j + 2] * dt;
+      const h = Math.max(0, this.life[i] / this.max[i]);
+      ao[i] = 0.2 + 0.85 * Math.pow(h, 0.7); alpha[i] = Math.min(1, h * 3);
+    }
+    this.live = live;
+  }
+}
+
+class Letter {
+  constructor() {
+    const rng = makeRng(7);
+    this.sig = buildSigils(29);
+    [this.cA, this.xA] = canvas2d(); [this.cB, this.xB] = canvas2d(); [this.cI, this.xI] = canvas2d(); [this.cL, this.xL] = canvas2d();
+    // yanma alani: acikliktan disari dogru + gurultu
+    const nz = makeNoise(5), nz2 = makeNoise(9);
+    this.fb = new Float32Array(TW * TH); this.ff = new Float32Array(TW * TH);
+    let mn = 9, mx = -9, mn2 = 9, mx2 = -9;
+    for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) {
+      const u = x / TW, v = y / TH, i = y * TW + x;
+      const d = Math.min(1, Math.hypot((u - 0.5) * 1.53, v - 0.28) / 1.05);
+      this.fb[i] = 0.55 * d + 0.45 * nz(u * 7, v * 5); this.ff[i] = 0.5 * (v / 0.58) + 0.5 * nz2(u * 7, v * 5);
+      mn = Math.min(mn, this.fb[i]); mx = Math.max(mx, this.fb[i]); mn2 = Math.min(mn2, this.ff[i]); mx2 = Math.max(mx2, this.ff[i]);
+    }
+    for (let i = 0; i < TW * TH; i++) { this.fb[i] = (this.fb[i] - mn) / (mx - mn) * 0.98 + 0.01; this.ff[i] = (this.ff[i] - mn2) / (mx2 - mn2) * 0.98 + 0.01; }
+    this.drips = [];
+    for (const ch of this.sig) for (const i of [12, 26]) { const [x, y] = ch.pts[i]; if (y > APY + 20 && this.drips.length < 10) this.drips.push([x, y, rng() * 3.2]); }
+    this.stars = Array.from({length: 9}, () => [rng(), rng() * 0.5, rng()]);
+    this.buildBases();
+    this.buildHeart();
+    this.small = {}; this.drawA(0); this.drawB(0); this.drawInside(0, 0);
+    this.fire = new FirePool(7000);
+    this.snow = {P: new Float32Array(240 * 3), N: new Float32Array(240 * 3), ao: new Float32Array(240).fill(0.42), alpha: new Float32Array(240),
+                 part: new Uint8Array(240).fill(1), mat: new Int8Array(240).fill(3), seed: Float32Array.from({length: 240 * 4}, () => rng())};
+    this.reset();
+  }
+  reset() { this.theta = 0; this.burn = 1.2; this.fireLevel = 0; this.burst = false; this.fire.clear(); this.active = true; this.tO = 0; this.phase = "intro"; }
+  buildBases() {
+    // on yuz (zarf + kapak)
+    const [bA, a] = canvas2d(); this.baseA = bA; gothicBg(a, 0.22);
+    a.strokeStyle = "#0b0609"; a.lineWidth = 4; a.beginPath(); a.moveTo(12, TH - 12); a.lineTo(APX - 22, APY + 30); a.moveTo(TW - 12, TH - 12); a.lineTo(APX + 22, APY + 30); a.stroke();
+    a.strokeStyle = "#45323c"; a.lineWidth = 1.2; a.beginPath(); a.moveTo(12, TH - 15); a.lineTo(APX - 22, APY + 27); a.moveTo(TW - 12, TH - 15); a.lineTo(APX + 22, APY + 27); a.stroke();
+    a.lineCap = "round"; a.lineJoin = "round";
+    for (const ch of this.sig) {
+      a.strokeStyle = "#4a3541"; a.lineWidth = 5; a.stroke(ch.path);
+      a.strokeStyle = "#12080c"; a.lineWidth = 2.2; a.stroke(ch.path);
+      a.fillStyle = "#6a5260"; for (const t of ch.th) { a.beginPath(); a.moveTo(t[0], t[1]); a.lineTo(t[4], t[5]); a.lineTo(t[2], t[3]); a.closePath(); a.fill(); }
+      a.strokeStyle = "#5c4654"; a.lineWidth = 1.8;
+      for (const b of ch.br) { a.beginPath(); a.moveTo(b[0], b[1]); a.quadraticCurveTo(b[2], b[3], b[4], b[5]); a.stroke(); a.beginPath(); a.arc(b[4], b[5], 1.8, 0, 7); a.fillStyle = "#8a7080"; a.fill(); }
+      const [sx, sy] = ch.pts[0];
+      a.beginPath(); a.arc(sx, sy, 4, 0, 7); a.fillStyle = "#1a0d12"; a.fill(); a.strokeStyle = "#9a8090"; a.lineWidth = 1.6; a.stroke();
+      const [mx, my] = ch.pts[22]; a.fillStyle = "#7a6270"; a.fillRect(mx - 2.5, my - 2.5, 5, 5);
+    }
+    // yilbasi susleri
+    drawHolly(a, 40, TH - 40, 1.1, -0.3); drawHolly(a, TW - 40, TH - 40, 1.1, Math.PI + 0.3);
+    drawBauble(a, 104, 16, 18, 8, ["#ff8aa0", "#8a1028", "#2a0208"]); drawBauble(a, TW - 104, 16, 26, 7, ["#e6e0e8", "#6a6070", "#16121a"]);
+    drawBauble(a, 128, 16, 8, 5, ["#e6e0e8", "#6a6070", "#16121a"]); drawBauble(a, TW - 128, 16, 12, 6, ["#ff8aa0", "#8a1028", "#2a0208"]);
+    for (const [x, y, r] of [[46, 70, 6], [370, 66, 5], [60, 150, 4], [356, 156, 6], [150, 236, 4], [266, 232, 5], [208, 252, 4], [30, 120, 3], [388, 120, 3]]) drawFlake(a, x, y, r, 0.45);
+    // kapak kenari (golge + parlama)
+    a.lineCap = "butt"; a.strokeStyle = "rgba(0,0,0,0.65)"; a.lineWidth = 6; a.beginPath(); a.moveTo(0, 3); a.lineTo(APX, APY + 3); a.lineTo(TW, 3); a.stroke();
+    a.strokeStyle = "#806a77"; a.lineWidth = 1.8; a.beginPath(); a.moveTo(0, 0); a.lineTo(APX, APY); a.lineTo(TW, 0); a.stroke();
+    // mum muhur
+    a.beginPath();
+    for (let k = 0; k <= 40; k++) { const q = k / 40 * Math.PI * 2, r = SEAL_R + 3 * Math.sin(q * 7) + 2 * Math.sin(q * 3 + 1); a.lineTo(APX + Math.cos(q) * r, APY + Math.sin(q) * r); }
+    const sg = a.createRadialGradient(APX - 10, APY - 12, 4, APX, APY, SEAL_R + 4); sg.addColorStop(0, "#2e0610"); sg.addColorStop(0.6, "#1e030a"); sg.addColorStop(1, "#0e0104");
+    a.fillStyle = sg; a.fill(); a.strokeStyle = "#9a8a94"; a.lineWidth = 2; a.beginPath(); a.arc(APX, APY, SEAL_R - 8, 0, 7); a.stroke();
+    a.strokeStyle = "rgba(255,150,160,0.35)"; a.lineWidth = 1; a.beginPath(); a.arc(APX, APY, SEAL_R - 13, 0, 7); a.stroke();
+
+    // arka yuz
+    const [bB, b] = canvas2d(); this.baseB = bB; gothicBg(b, 0.14);
+    b.globalAlpha = 0.28; b.lineCap = "round";
+    for (const ch of this.sig) { b.strokeStyle = "#6a5060"; b.lineWidth = 2.5; b.stroke(ch.path); }
+    b.globalAlpha = 1;
+    drawHolly(b, TW - 44, 44, 1.0, 2.4); drawHolly(b, 44, 44, 1.0, 0.7);
+    for (const [x, y, r] of [[120, 40, 5], [300, 36, 6], [208, 60, 4], [380, 140, 5], [40, 130, 4]]) drawFlake(b, x, y, r, 0.4);
+    b.strokeStyle = "#8a7280"; b.lineWidth = 2; b.beginPath(); b.moveTo(APX, 22); b.lineTo(APX, 46); b.moveTo(APX - 9, 30); b.lineTo(APX + 9, 30); b.stroke();
+    // pul cercevesi (delikli kenar)
+    this.SX = 272; this.SY = 104; this.SW = 126; this.SH = 152;
+    const [sf, s] = canvas2d(this.SW, this.SH); this.stampFrame = sf;
+    s.fillStyle = "#cdb9be"; s.fillRect(0, 0, this.SW, this.SH);
+    s.globalCompositeOperation = "destination-out"; s.fillRect(9, 9, this.SW - 18, this.SH - 18);
+    for (let x = 4; x < this.SW; x += 9.6) { s.beginPath(); s.arc(x, 0, 3.4, 0, 7); s.arc(x, this.SH, 3.4, 0, 7); s.fill(); }
+    for (let y = 4; y < this.SH; y += 9.6) { s.beginPath(); s.arc(0, y, 3.4, 0, 7); s.arc(this.SW, y, 3.4, 0, 7); s.fill(); }
+    s.globalCompositeOperation = "source-over"; s.strokeStyle = "rgba(70,30,44,0.9)"; s.lineWidth = 1.5; s.strokeRect(9, 9, this.SW - 18, this.SH - 18);
+
+    // astar (kapak ici / zarf ici)
+    const [bL, l] = canvas2d(); this.baseL = bL;
+    l.fillStyle = "#1a0911"; l.fillRect(0, 0, TW, TH); l.strokeStyle = "#34121f"; l.lineWidth = 1.5; l.beginPath();
+    for (let k = -TH; k < TW; k += 26) { l.moveTo(k, 0); l.lineTo(k + TH, TH); l.moveTo(k + TH, 0); l.lineTo(k, TH); }
+    l.stroke(); l.fillStyle = "#4a1a2a";
+    for (let y = 0; y < TH; y += 26) for (let x = (y / 26 % 2) * 13; x < TW; x += 26) { l.fillRect(x - 1, y - 4, 2, 8); l.fillRect(x - 4, y - 1, 8, 2); }
+  }
+  buildHeart() {
+    const na = 30, nt = 140, n = na * nt, P = new Float32Array(n * 3), N = new Float32Array(n * 3), ao = new Float32Array(n);
+    for (let a = 0; a < na; a++) for (let t = 0; t < nt; t++) {
+      const r = (a + 0.5) / na, q = t / nt * Math.PI * 2, i = a * nt + t;
+      const ox = 16 * Math.sin(q) ** 3, oy = 13 * Math.cos(q) - 5 * Math.cos(2 * q) - 2 * Math.cos(3 * q) - Math.cos(4 * q);
+      const z = 0.5 * Math.sqrt(Math.max(0, 1 - r ** 2.2));
+      P[i * 3] = r * ox / 16; P[i * 3 + 1] = r * oy / 16 + 0.15; P[i * 3 + 2] = z;
+      ao[i] = 0.55 + 0.45 * z / 0.5;
+    }
+    gridNormals(P, na, nt, false, N, 0);
+    let sgn = 0; for (let i = 0; i < n; i++) sgn += N[i * 3 + 2];
+    if (sgn < 0) for (let i = 0; i < n * 3; i++) N[i] = -N[i];
+    this.hL = {P, N, ao, n};
+    this.heart = {P: new Float32Array(n * 3), N: new Float32Array(n * 3), ao: new Float32Array(n), alpha: new Float32Array(n), part: new Uint8Array(n), mat: new Int8Array(n).fill(6), amb: 0.5};
+    this.heartA = 0;
+  }
+  frame() {   // kapak cercevesi: menteşe, yon ve dis normal
+    const st = Math.sin(this.theta), ct = Math.cos(this.theta), zt = this.zc + EH / 2;
+    return {zt, dY: -st, dZ: -ct, nY: -ct, nZ: st};
+  }
+  heartInfo() {
+    const f = this.frame();
+    return {x: 0, y: -EPS + f.dY * EF + f.nY * 0.06, z: f.zt + f.dZ * EF + f.nZ * 0.06, nY: f.nY, nZ: f.nZ, visible: this.heartA > 0.5 && this.phase === "intro"};
+  }
+  updateHeart(tt, extra, scaleUp) {
+    const f = this.frame(), {P: lp, N: ln, ao: la, n} = this.hL, H = this.heart;
+    const beat = beatAt(tt), S = 0.26 * (1 + 0.13 * beat) * scaleUp;
+    const cx = 0, cy = -EPS + f.dY * EF + f.nY * 0.02, cz = f.zt + f.dZ * EF + f.nZ * 0.02;
+    const eyY = -f.dY, eyZ = -f.dZ;   // kalbin "yukari"si = kapagin tersi yonu
+    for (let i = 0; i < n; i++) {
+      const j = i * 3, x = lp[j] * S, y = lp[j + 1] * S, z = lp[j + 2] * S;
+      H.P[j] = cx + x; H.P[j + 1] = cy + y * eyY + z * f.nY; H.P[j + 2] = cz + y * eyZ + z * f.nZ;
+      H.N[j] = ln[j]; H.N[j + 1] = ln[j + 1] * eyY + ln[j + 2] * f.nY; H.N[j + 2] = ln[j + 1] * eyZ + ln[j + 2] * f.nZ;
+      H.ao[i] = la[i] * (0.82 + 0.5 * beat + extra);
+      H.alpha[i] = this.heartA;
+    }
+  }
+  burstHeart() {
+    const H = this.heart, n = this.hL.n;
+    for (let i = 0; i < n; i += 2) {
+      const j = i * 3, r = Math.random();
+      this.fire.spawn(H.P[j], H.P[j + 1], H.P[j + 2], H.N[j] * 0.9 + (Math.random() - 0.5) * 0.6, H.N[j + 1] * 0.9 - 0.2, H.N[j + 2] * 0.9 + 0.3, 0.5 + r * 0.9);
+    }
+    this.heartA = 0; this.burst = true;
+  }
+  emitEdges(count, tt) {
+    const b = this.burn, f = this.frame(), hw = EW / 2;
+    for (let k = 0; k < count; k++) {
+      const flap = k & 1, ix = Math.random() * TW | 0, iy = Math.random() * TH | 0, fv = (flap ? this.ff : this.fb)[iy * TW + ix];
+      if (fv < b || fv > b + 0.035) continue;
+      const X = ix / TW * EW - hw; let Y, Z;
+      if (flap) {
+        const w = iy / TH * EH; if (w > EF || Math.abs(X) > hw * (1 - w / EF)) continue;
+        Y = -EPS + f.dY * w; Z = f.zt + f.dZ * w;
+      } else { Y = 0; Z = f.zt - iy / TH * EH; }
+      this.fire.spawn(X, Y + (Math.random() - 0.5) * 0.03, Z, (Math.random() - 0.5) * 0.25, -0.05 - Math.random() * 0.12, 0.15 + Math.random() * 0.35, 0.4 + Math.random() * 0.8);
+    }
+  }
+  // doku, zarfin ekrandaki hucre boyutuna kucultulur (ince cizgiler kaybolmasin, yazi okunsun)
+  shrink(src, key) {
+    const [w, h] = this.res || [TW, TH]; let s = this.small[key];
+    if (!s || s[0].width !== w || s[0].height !== h) { s = this.small[key] = canvas2d(w, h); s[1].imageSmoothingQuality = "high"; }
+    s[1].clearRect(0, 0, w, h); s[1].drawImage(src, 0, 0, w, h);
+    return {d: s[1].getImageData(0, 0, w, h).data, w, h};
+  }
+  // ---- dokular (her karede yeniden cizilir)
+  drawA(tt) {
+    const c = this.xA, beat = beatAt(tt), ph = (tt % BEAT) / BEAT;
+    c.drawImage(this.baseA, 0, 0); c.lineCap = "round";
+    // kanallardan suzulen kan
+    c.setLineDash([11, 15]); c.lineDashOffset = -tt * 34;
+    c.strokeStyle = `rgba(${150 + 80 * beat | 0},6,26,0.95)`; c.lineWidth = 2.4;
+    for (const ch of this.sig) c.stroke(ch.path);
+    c.setLineDash([]);
+    // kalbe akan enerji dalgasi (kalp atisini tetikler)
+    const s = ph / 0.97;
+    if (s < 1) for (const ch of this.sig) {
+      const e = s * ch.len;
+      c.strokeStyle = "rgba(255,40,64,0.28)"; c.lineWidth = 7; drawSub(c, ch, e - 46, e);
+      c.strokeStyle = "#ff5f72"; c.lineWidth = 2.6; drawSub(c, ch, e - 26, e);
+    }
+    // damlalar
+    c.lineWidth = 2;
+    for (const [x, y, off] of this.drips) {
+      const p = ((tt + off) % 3.2) / 3.2, len = 14 * smooth(p / 0.5), dy = y + len + Math.max(0, p - 0.55) * 80;
+      c.strokeStyle = "#7a0614"; c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + len); c.stroke();
+      if (p > 0.5) { c.fillStyle = `rgba(190,16,40,${1 - smooth((p - 0.8) / 0.2)})`; c.beginPath(); c.arc(x, dy, 2.4, 0, 7); c.fill(); }
+    }
+    // muhurde atan isik
+    c.globalCompositeOperation = "lighter";
+    const g = c.createRadialGradient(APX, APY, 8, APX, APY, 78);
+    g.addColorStop(0, `rgba(255,40,60,${0.25 + 0.45 * beat})`); g.addColorStop(1, "rgba(255,40,60,0)");
+    c.fillStyle = g; c.fillRect(APX - 80, APY - 80, 160, 160);
+    c.globalCompositeOperation = "source-over";
+    this.dA = this.shrink(this.cA, "A");
+  }
+  drawB(tt) {
+    const c = this.xB; c.drawImage(this.baseB, 0, 0);
+    // alev alev yanan "for Aleyna"
+    if (!this.ftSize || this.ftFont !== document.fonts?.status) {
+      c.font = `56px ${SCRIPT}`; const w = c.measureText(FOR).width;
+      this.ftSize = Math.min(78, 56 * 236 / w); c.font = `${this.ftSize}px ${SCRIPT}`; this.ftW = c.measureText(FOR).width; this.ftFont = document.fonts?.status;
+    }
+    const fs = this.ftSize, x = 24, y = 236, w = this.ftW;
+    c.globalCompositeOperation = "lighter";
+    for (let k = 0; k < 30; k++) {
+      const fx = x + 6 + (k + 0.5) / 30 * (w - 12), fl = 0.5 + 0.5 * Math.sin(tt * 6.1 + k * 2.3) * Math.sin(tt * 2.7 + k * 1.1);
+      const h = 10 + 26 * fl, base = y - fs * 0.55 + 8 * Math.sin(k * 1.9), sw = 4 * Math.sin(tt * 3 + k);
+      const g = c.createLinearGradient(0, base, 0, base - h);
+      g.addColorStop(0, "rgba(255,120,20,0.32)"); g.addColorStop(0.5, "rgba(255,50,0,0.2)"); g.addColorStop(1, "rgba(160,0,0,0)");
+      c.fillStyle = g; c.beginPath(); c.moveTo(fx - 7, base); c.quadraticCurveTo(fx - 5 + sw * 0.3, base - h * 0.5, fx + sw, base - h);
+      c.quadraticCurveTo(fx + 5 + sw * 0.3, base - h * 0.5, fx + 7, base); c.fill();
+    }
+    for (let k = 0; k < 16; k++) {
+      const p = (tt * 0.55 + k * 0.137) % 1, ex = x + (k * 53 % w), ey = y - fs * 0.45 - p * 50 + Math.sin(tt * 2 + k) * 3;
+      c.fillStyle = `rgba(255,${140 + 80 * (1 - p) | 0},40,${1 - p})`; c.fillRect(ex, ey, 2.4, 2.4);
+    }
+    c.globalCompositeOperation = "source-over";
+    const fl0 = 0.5 + 0.5 * Math.sin(tt * 9.3) * Math.sin(tt * 4.1);
+    c.font = `${fs}px ${SCRIPT}`; c.textBaseline = "alphabetic"; c.lineJoin = "round";
+    c.strokeStyle = `rgba(255,${40 + 40 * fl0 | 0},0,0.35)`; c.lineWidth = 6; c.strokeText(FOR, x, y);
+    const g = c.createLinearGradient(0, y - fs * 0.8, 0, y + fs * 0.15);
+    g.addColorStop(0, "#ff3a10"); g.addColorStop(0.45, "#ff8a1a"); g.addColorStop(1, "#ffe08a");
+    c.fillStyle = g; c.fillText(FOR, x, y);
+    c.strokeStyle = g; c.lineWidth = 1.6; c.strokeText(FOR, x, y);
+    // animasyonlu pul: opusen cift, kalpler ve parilti
+    const {SX, SY, SW, SH} = this, x0 = SX + 9, y0 = SY + 9, pw = SW - 18, phh = SH - 18;
+    c.save(); c.beginPath(); c.rect(x0, y0, pw, phh); c.clip();
+    const sky = c.createLinearGradient(0, y0, 0, y0 + phh); sky.addColorStop(0, "#3a0820"); sky.addColorStop(0.5, "#8e2248"); sky.addColorStop(0.85, "#e0606a"); sky.addColorStop(1, "#ff9a80");
+    c.fillStyle = sky; c.fillRect(x0, y0, pw, phh);
+    for (const [u, v, p] of this.stars) { c.fillStyle = `rgba(255,220,230,${0.3 + 0.5 * Math.abs(Math.sin(tt * 1.7 + p * 9))})`; c.fillRect(x0 + u * pw, y0 + 4 + v * phh * 0.6, 1.6, 1.6); }
+    c.fillStyle = "rgba(240,214,220,0.9)"; c.beginPath(); c.arc(x0 + pw - 16, y0 + 16, 8, 0, 7); c.fill();
+    c.fillStyle = "#3c0921"; c.beginPath(); c.arc(x0 + pw - 12, y0 + 13, 7, 0, 7); c.fill();
+    const c5 = tt % 5, kiss = smooth((c5 - 0.3) / 1.3) * (1 - smooth((c5 - 3.6) / 1.0)), ka = c5 - 1.55;
+    const cx = x0 + pw / 2, base = y0 + phh + 2, gap = 22 - 10.5 * kiss;
+    if (ka > 0 && ka < 2.8) {
+      const gg = c.createRadialGradient(cx, base - 64, 2, cx, base - 64, 56);
+      gg.addColorStop(0, `rgba(255,90,140,${0.5 * (1 - ka / 2.8)})`); gg.addColorStop(1, "rgba(255,90,140,0)");
+      c.fillStyle = gg; c.fillRect(x0, y0, pw, phh);
+    }
+    c.fillStyle = "#080204"; c.beginPath(); c.moveTo(x0, base); c.quadraticCurveTo(cx, base - 16, x0 + pw, base - 4); c.lineTo(x0 + pw, base); c.fill();
+    c.save(); c.translate(cx, base); c.scale(1.5, 1.5);
+    drawPerson(c, -gap, 0, 1, false); drawPerson(c, gap, 0, -1, true); c.restore();
+    if (ka > 0 && ka < 2.8) {
+      const a = 1 - ka / 2.8;
+      for (let i = 0; i < 9; i++) {
+        const ang = -Math.PI / 2 + (i - 4) * 0.36 + Math.sin(i * 7) * 0.1, rad = 5 + ka * (18 + (i % 3) * 7);
+        c.fillStyle = `rgba(255,${70 + (i % 3) * 30},${110 + (i % 2) * 30},${a})`;
+        heartPath(c, cx + Math.cos(ang) * rad * 1.25, base - 68 + Math.sin(ang) * rad * 1.3 - ka * 8, 8 + (i % 3) * 3 + ka * 2); c.fill();
+      }
+    }
+    const glow = ka > 0 && ka < 2.8 ? 1 - ka / 2.8 : 0;
+    c.strokeStyle = "rgba(255,235,245,1)"; c.lineWidth = 1.2;
+    for (let i = 0; i < 12; i++) {
+      const p = (tt * 1.3 + i * 0.37) % 1, a = Math.sin(p * Math.PI) * (0.2 + 0.8 * glow), r = 1.5 + 3.5 * a;
+      if (a < 0.05) continue;
+      const px = cx + Math.sin(i * 12.9) * 44, py = base - 70 + Math.cos(i * 7.3) * 34;
+      c.globalAlpha = a; c.beginPath(); c.moveTo(px - r, py); c.lineTo(px + r, py); c.moveTo(px, py - r); c.lineTo(px, py + r); c.stroke();
+    }
+    c.globalAlpha = 1; c.restore();
+    c.drawImage(this.stampFrame, SX, SY);
+    // damga
+    c.strokeStyle = "rgba(175,155,165,0.6)"; c.lineWidth = 2; c.beginPath(); c.arc(SX + 2, SY + 18, 22, 0, 7); c.stroke();
+    c.font = "bold 9px Georgia, serif"; c.fillStyle = "rgba(175,155,165,0.7)"; c.textAlign = "center"; c.fillText("2027", SX + 2, SY + 21); c.textAlign = "left";
+    c.beginPath(); for (let k = 0; k < 3; k++) { for (let xx = 0; xx <= 70; xx += 3) { const yy = SY + 8 + k * 7 + Math.sin(xx * 0.2) * 2.2; xx ? c.lineTo(SX + 26 + xx, yy) : c.moveTo(SX + 26, yy); } }
+    c.lineWidth = 1.4; c.stroke();
+    this.dB = this.shrink(this.cB, "B");
+  }
+  drawInside(tt, f) {
+    // kapagin ici: alevin yansimasi
+    const l = this.xL; l.drawImage(this.baseL, 0, 0);
+    if (f > 0) {
+      l.globalCompositeOperation = "lighter";
+      const g = l.createLinearGradient(0, 0, 0, APY); g.addColorStop(0, `rgba(255,110,20,${0.6 * f})`); g.addColorStop(1, "rgba(255,60,0,0)");
+      l.fillStyle = g; l.fillRect(0, 0, TW, APY + 4); l.globalCompositeOperation = "source-over";
+    }
+    this.dL = this.shrink(this.cL, "L");
+    // zarfin ici: yogun alev
+    const c = this.xI; c.drawImage(this.baseL, 0, 0); c.fillStyle = "rgba(0,0,0,0.45)"; c.fillRect(0, 0, TW, TH);
+    c.globalCompositeOperation = "lighter";
+    const g = c.createRadialGradient(APX, APY * 0.55, 10, APX, APY * 0.55, 260);
+    g.addColorStop(0, `rgba(255,150,40,${0.75 * f})`); g.addColorStop(0.5, `rgba(220,50,8,${0.45 * f})`); g.addColorStop(1, "rgba(120,0,0,0)");
+    c.fillStyle = g; c.fillRect(0, 0, TW, TH);
+    for (let k = 0; k < 34; k++) {
+      const fx = 12 + k * (392 / 33), yE = APY * (1 - Math.abs(fx - APX) / APX) + 16;
+      const fl = 0.5 + 0.5 * Math.sin(tt * 7.3 + k * 2.1) * Math.sin(tt * 3.1 + k * 1.3), h = (50 + 110 * fl) * f, sw = 12 * Math.sin(tt * 4 + k);
+      if (h < 4) continue;
+      const fg = c.createLinearGradient(0, yE, 0, yE - h);
+      fg.addColorStop(0, `rgba(255,240,180,${0.85 * f})`); fg.addColorStop(0.35, `rgba(255,130,20,${0.7 * f})`); fg.addColorStop(1, "rgba(180,10,0,0)");
+      c.fillStyle = fg; c.beginPath(); c.moveTo(fx - 13, yE); c.quadraticCurveTo(fx - 10 + sw * 0.3, yE - h * 0.5, fx + sw, yE - h);
+      c.quadraticCurveTo(fx + 10 + sw * 0.3, yE - h * 0.5, fx + 13, yE); c.fill();
+    }
+    c.globalCompositeOperation = "source-over";
+    this.dI = this.shrink(this.cI, "I");
+  }
+  update(phase, tI, tO, dt, yaw, pitch) {
+    this.phase = phase; this.tO = tO;
+    const tt = tI + tO; this.tt = tt;
+    this.zc = -0.62 + 0.035 * Math.sin(tt * 1.1);
+    if (phase === "intro") {
+      this.theta = 0; this.fireLevel = 0;
+      this.burn = tI < 2.3 ? 1.2 * (1 - smooth(tI / 2.2)) : -1;
+      this.heartA = smooth((tI - 1.2) / 1.0);
+    } else if (phase === "open") {
+      this.theta = 0.93 * Math.PI * smooth((tO - OPEN.flap0) / (OPEN.flap1 - OPEN.flap0));
+      this.burn = tO > OPEN.burn0 ? Math.min(1.25, 1.2 * (tO - OPEN.burn0) / (OPEN.burn1 - OPEN.burn0)) : -1;
+      this.fireLevel = smooth((tO - 0.45) / 0.9) * (1 - smooth((tO - 5.2) / 2.2));
+    }
+    this.active = phase === "intro" || (phase === "open" && this.burn < 1.2);
+    if (phase === "loop") { if (this.fire.live) this.fire.clear(); return; }
+    // kalp
+    if (phase === "open" && !this.burst) {
+      if (tO >= OPEN.swell) this.burstHeart();
+      else this.updateHeart(tt, 0.45 * smooth(tO / OPEN.swell), 1 + 0.45 * smooth(tO / OPEN.swell));
+    } else if (phase === "intro") this.updateHeart(tt, 0, 1);
+    // parcaciklar
+    if (dt > 0) {
+      const f = this.frame(), hw = EW / 2;
+      if (this.burn > 0.001) this.emitEdges(phase === "intro" ? 260 : 900, tt);
+      const nf = this.fireLevel * 1300 * dt;
+      for (let k = 0; k < nf; k++) {
+        const w = Math.random() * EF * 0.95, X = (Math.random() * 2 - 1) * hw * (1 - w / EF) * 0.95;
+        this.fire.spawn(X, 0.03 + Math.random() * 0.25, f.zt - w, (Math.random() - 0.5) * 0.3, -0.15 - Math.random() * 0.25, 0.35 + Math.random() * 0.8, 0.5 + Math.random() * 0.8);
+      }
+      // kar taneleri
+      const S = this.snow, sd = S.seed, fade = phase === "intro" ? smooth(tI / 2) : 1 - smooth((tO - 3) / 3);
+      for (let i = 0; i < 240; i++) {
+        const j = i * 3, fall = (sd[i * 4] + tt * (0.04 + 0.05 * sd[i * 4 + 3])) % 1;
+        S.P[j] = (sd[i * 4 + 1] * 2 - 1) * 2.4 + 0.12 * Math.sin(tt * 0.7 + i);
+        S.P[j + 1] = (sd[i * 4 + 2] * 2 - 1) * 1.4;
+        S.P[j + 2] = 1.0 - fall * 3.2;
+        S.alpha[i] = (i % 2 ? 0 : 0.5) * fade * Math.min(1, Math.min(fall, 1 - fall) * 8);
+      }
+    }
+    this.fire.step(dt, tt);
+    // dokular: sadece gorunenleri ciz
+    if (this.active) {
+      const Dy = Math.cos(yaw) * Math.cos(pitch);
+      if (Dy > -0.1 || this.theta > 0.5) this.drawA(tt);
+      if (Dy < 0.1) this.drawB(tt);
+      if (this.theta > 0.01) this.drawInside(tt, this.fireLevel);
+    }
+  }
+  parts() {
+    const out = [];
+    if (this.phase === "loop") return out;
+    if (this.heartA > 0.01 && !this.burst) out.push(this.heart);
+    if (this.fire.live) out.push(this.fire.buf);
+    if (this.phase === "intro" || this.tO < 6) out.push(this.snow);
+    return out;
+  }
+  // ---- zarfi isin izleme ile ciz (her hucre icin kamera isini)
+  raycast(R, cy, sy, cp, sp, K, asp) {
+    const {cols, rows, zb, gr, ag, mg, fg, rgb} = R;
+    const Dx = sy * cp, Dy = cy * cp, Dz = -sp, f = this.frame(), zt = f.zt, zbot = this.zc - EH / 2, hw = EW / 2;
+    const nD = f.nY * Dy + f.nZ * Dz, open = this.theta > 0.02, L = R.light;
+    const shB = 0.66 + 0.34 * Math.abs(L[1]), shF = 0.66 + 0.34 * Math.abs(f.nY * L[1] + f.nZ * L[2]);
+    const burn = this.burn, burning = burn > 0.001, fire = this.fireLevel;
+    const A = this.dA, B = this.dB, I = this.dI, LN = this.dL;
+    const bodyOK = Math.abs(Dy) > 1e-4, flapOK = Math.abs(nD) > 1e-5;
+    const ix0 = TW - 1, iy0 = TH - 1;
+    for (let py = 0; py < rows; py++) {
+      const z2 = (rows / 2 - (py + 0.5)) / K, y1o = sp * z2, oz = cp * z2 - 0.62;
+      for (let px = 0; px < cols; px++) {
+        const x1 = (px + 0.5 - cols / 2) / (K * asp), ox = cy * x1 + sy * y1o, oy = -sy * x1 + cy * y1o, c = py * cols + px;
+        let best = zb[c], hit = false, r = 0, g = 0, b = 0, fv = 2;
+        if (bodyOK) {
+          const t = -oy / Dy, X = ox + t * Dx, Z = oz + t * Dz;
+          if (t < best && X >= -hw && X <= hw && Z >= zbot && Z <= zt) {
+            const w = zt - Z, ix = Math.min(ix0, (X + hw) / EW * TW | 0), iy = Math.min(iy0, w / EH * TH | 0), fi = iy * TW + ix;
+            fv = this.fb[fi];
+            if (!burning || fv >= burn) {
+              let tex = A, u = (X + hw) / EW, v = w / EH, sh = shB, depth = t;
+              if (Dy > 0) {
+                if (open && w <= EF && Math.abs(X) <= hw * (1 - w / EF)) {
+                  const t2 = (DBACK - oy) / Dy, X2 = ox + t2 * Dx, Z2 = oz + t2 * Dz;
+                  u = clamp01((X2 + hw) / EW); v = clamp01((zt - Z2) / EH);
+                  tex = I; depth = t2; sh = 1;
+                }
+              } else { tex = B; u = 1 - u; }
+              const d = tex.d, ti = (Math.min(tex.h - 1, v * tex.h | 0) * tex.w + Math.min(tex.w - 1, u * tex.w | 0)) * 4;
+              r = d[ti] * sh; g = d[ti + 1] * sh; b = d[ti + 2] * sh;
+              if (tex === A && fire > 0) { const k = fire * Math.max(0, 1 - w / EH * 1.8); r += 150 * k; g += 45 * k; b += 8 * k; }
+              best = depth; hit = true;
+            }
+          }
+        }
+        if (flapOK) {
+          const t = (f.nY * (-EPS - oy) + f.nZ * (zt - oz)) / nD;
+          if (t < best) {
+            const Qx = ox + t * Dx, Qy = oy + t * Dy, Qz = oz + t * Dz, w = f.dY * (Qy + EPS) + f.dZ * (Qz - zt);
+            if (w >= 0 && w <= EF && Math.abs(Qx) <= hw * (1 - w / EF)) {
+              const ix = Math.min(ix0, (Qx + hw) / EW * TW | 0), iy = Math.min(iy0, w / EH * TH | 0), fi = iy * TW + ix, fv2 = this.ff[fi];
+              if (!burning || fv2 >= burn) {
+                const tex = nD < 0 ? A : LN, d = tex.d, ti = (Math.min(tex.h - 1, w / EH * tex.h | 0) * tex.w + Math.min(tex.w - 1, (Qx + hw) / EW * tex.w | 0)) * 4;
+                r = d[ti] * shF; g = d[ti + 1] * shF; b = d[ti + 2] * shF;
+                best = t; hit = true; fv = fv2;
+              }
+            }
+          }
+        }
+        if (!hit) continue;
+        if (burning) {   // yanan kenar: kor gibi parlar, arkasi kararir
+          const e = (fv - burn) / 0.05;
+          if (e < 1) { const h = 1 - e; r = r * (1 - h) + 255 * h; g = g * (1 - h) + (80 + 160 * h * h) * h; b = b * (1 - h) + 40 * h * h * h; }
+          else if (e < 2.8) { const k = 0.3 + 0.7 * (e - 1) / 1.8; r *= k; g *= k; b *= k; }
+        }
+        r = r > 255 ? 255 : r; g = g > 255 ? 255 : g; b = b > 255 ? 255 : b;
+        zb[c] = best; mg[c] = 8; fg[c] = 0; ag[c] = 1;
+        gr[c] = Math.min(1, 0.08 + 1.1 * Math.sqrt((0.3 * r + 0.59 * g + 0.11 * b) / 255));
+        rgb[c] = (r | 0) | (g | 0) << 8 | (b | 0) << 16;
+      }
+    }
+  }
+  // ---- "Aleyna Seni Seviyorum": belirir, sonra parcalanip kaybolur
+  buildMask(R) {
+    const S = 2, cv2 = document.createElement("canvas"); cv2.width = R.cols * S; cv2.height = R.rows * S;
+    const g = cv2.getContext("2d", {willReadFrequently: true});
+    g.font = `100px ${SCRIPT}`; const w100 = g.measureText(LOVE).width;
+    const fs = Math.min(R.h * 0.1, 0.86 * R.w * 100 / w100), yc = R.h * (R.h > R.w * 1.2 ? 0.17 : 0.13);
+    g.setTransform(S / R.cw, 0, 0, S / R.ch, 0, 0);
+    g.font = `${fs}px ${SCRIPT}`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = g.strokeStyle = "#fff"; g.lineWidth = fs * 0.035;
+    g.fillText(LOVE, R.w / 2, yc); g.strokeText(LOVE, R.w / 2, yc);
+    const d = g.getImageData(0, 0, cv2.width, cv2.height).data, W2 = cv2.width, m = {x: [], y: [], v: [], r: [], vx: [], gen: R.gen, font: document.fonts?.status};
+    for (let y = 0; y < R.rows; y++) for (let x = 0; x < R.cols; x++) {
+      let s = 0; for (let a = 0; a < S; a++) for (let b = 0; b < S; b++) s += d[((y * S + a) * W2 + x * S + b) * 4];
+      s /= S * S * 255;
+      if (s > 0.1) { const r = Math.random(); m.x.push(x); m.y.push(y); m.v.push(Math.min(1, s * 1.3)); m.r.push(r); m.vx.push(Math.random() * 2 - 1); }
+    }
+    return m;
+  }
+  overlay(R) {
+    const T = this.tO; if (T < OPEN.txt0 - 0.2 || T > OPEN.end) return;
+    if (!this.mask || this.mask.gen !== R.gen || this.mask.font !== document.fonts?.status) this.mask = this.buildMask(R);
+    const m = this.mask, {ci, col, zb, pz, cols, rows} = R;
+    for (let k = 0; k < m.x.length; k++) {
+      const x = m.x[k], y = m.y[k], r = m.r[k];
+      const ap = smooth((T - OPEN.txt0 - 1.1 * x / cols - 0.25 * r) / 0.9);
+      const s = clamp01((T - OPEN.txt1 - 1.3 * x / cols - 0.6 * r) / 2.6), se = s * s;
+      const a = m.v[k] * ap * Math.pow(1 - s, 1.5) * (0.85 + 0.15 * Math.sin(T * 3 + x * 0.3));
+      if (a < 0.04) continue;
+      const nx = Math.round(x + m.vx[k] * se * cols * 0.05 + Math.sin(r * 30 + T) * se * 2), ny = Math.round(y - (0.3 + r) * se * rows * 0.09);
+      if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) continue;
+      const tc = ny * cols + nx;
+      if (isFinite(zb[tc]) || isFinite(pz[tc])) continue;   // cicegin arkasinda kalir
+      const kk = Math.max(1, Math.min(13, Math.round(1 + a * 12 * (1 - 0.6 * s))));
+      if (kk <= ci[tc]) continue;
+      const q = Math.min(1, a * 1.3);
+      ci[tc] = kk; col[tc * 3] = 255 * q; col[tc * 3 + 1] = 176 * q; col[tc * 3 + 2] = 194 * q;
+    }
+  }
+}
+
 // ---------------------------------------------------------------- etkilesim ve dongu
 const cv = document.getElementById("c");
 const renderer = new Renderer(cv);
 const bq = new Bouquet();
 const bufA = bq.newBuf(), bufB = bq.newBuf();
+const letter = new Letter();
 document.getElementById("load").remove();
+if (document.fonts) document.fonts.load(`60px ${SCRIPT}`).then(() => { letter.ftSize = 0; letter.mask = null; }).catch(() => {});
 
-const cam = {yaw: YAW0, pitch: PITCH0, zoom: 1, vy: 0, vp: 0};
+const cam = {yaw: 0, pitch: INTRO_PITCH, zoom: 1, vy: 0, vp: 0};
 let t = 0, paused = false, dragging = false, lastInput = -1e9, last = performance.now();
+// sahne: "intro" (mektup) -> "open" (acilis, alev, cicegin dogusu) -> "loop" (buket dongusu)
+let phase = "intro", tI = 0, tO = 0, idleT = IDLE0, yawBase = 0, yawFront = 0, pitchOpen = INTRO_PITCH;
 const pointers = new Map(); let pinch0 = 0, zoom0 = 1;
 const clampPitch = p => Math.min(1.45, Math.max(-0.15, p));
+const locked = () => phase === "open" && tO < OPEN.free;
+// mektubun ekrana sigacagi yakinlastirma
+const introZoom = () => {
+  const {cols, rows, cw, ch} = renderer, asp = ch / cw, K0 = ZOOM * Math.min(rows, cols / asp);
+  return Math.min(0.94 * cols / (EW * K0 * asp), 0.7 * rows / (EH * K0));
+};
+const heartHit = (x, y) => {
+  const h = letter.heartInfo(); if (!h.visible || !renderer.cam) return false;
+  const {cy, sy, cp, sp} = renderer.cam;
+  if (h.nY * cy * cp + h.nZ * -sp > -0.2) return false;   // kalp bize donuk degil
+  const [hx, hy, ppu] = renderer.project(h.x, h.y, h.z);
+  return Math.hypot(x - hx, y - hy) < Math.max(30, ppu * 0.32);
+};
+const openLetter = () => {
+  if (phase !== "intro") return;
+  phase = "open"; tO = 0; pitchOpen = cam.pitch; yawFront = Math.round(cam.yaw / (2 * Math.PI)) * 2 * Math.PI;
+  cam.vy = cam.vp = 0; lastInput = -1e9; cv.classList.remove("heart"); updateHint(true);
+};
+const restartIntro = () => {
+  phase = "intro"; tI = tO = t = 0; letter.reset(); idleT = IDLE0; yawBase = 0;
+  cam.yaw = 0; cam.pitch = INTRO_PITCH; cam.zoom = 1; cam.vy = cam.vp = 0; updateHint(true);
+};
 
 cv.addEventListener("pointerdown", e => {
+  if (locked()) return;
   cv.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
   // dokunma/tiklama mi, surukleme mi? (tek parmak, kisa, neredeyse hareketsiz)
   if (pointers.size === 1) gesture = {x: e.clientX, y: e.clientY, t: performance.now(), tap: true};
   else if (gesture) gesture.tap = false;   // iki parmak = yakinlastirma, dokunma sayilmaz
-  dragging = true; cv.classList.add("drag"); cam.vy = cam.vp = 0; lastInput = performance.now();
+  dragging = true; cv.classList.add("drag"); cam.vy = cam.vp = 0; lastInput = performance.now(); idleT = 0;
   if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom0 = cam.zoom; }
 });
 cv.addEventListener("pointermove", e => {
+  if (phase === "intro" && e.pointerType === "mouse" && !pointers.size) cv.classList.toggle("heart", heartHit(e.clientX, e.clientY));
   if (!pointers.has(e.pointerId)) return;
   const [px, py] = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
-  lastInput = performance.now();
+  lastInput = performance.now(); idleT = 0;
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     cam.zoom = Math.min(3, Math.max(0.4, zoom0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / (pinch0 || 1)));
@@ -560,23 +1237,32 @@ const up = e => {
   dragging = false; cv.classList.remove("drag");
   const g = gesture; gesture = null;
   if (!g || !g.tap || e.type === "pointercancel" || performance.now() - g.t > 300) return;
+  // mektup: sadece atan kalbe dokunmak acar
+  if (phase === "intro") { if (heartHit(e.clientX, e.clientY)) openLetter(); return; }
+  if (locked()) return;
   // tek dokunma/tiklama: durdur-devam; hizli ikinci dokunma: kamerayi sifirla
   const now = performance.now();
   if (now - lastTapAt < 320) { clearTimeout(tapTimer); lastTapAt = 0; resetCam(); }
   else { lastTapAt = now; tapTimer = setTimeout(togglePause, 320); }
 };
 cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
-addEventListener("wheel", e => { e.preventDefault(); cam.zoom = Math.min(3, Math.max(0.4, cam.zoom * Math.exp(-e.deltaY * 0.0012))); lastInput = performance.now(); }, {passive: false});
+addEventListener("wheel", e => { e.preventDefault(); if (locked()) return; cam.zoom = Math.min(3, Math.max(0.4, cam.zoom * Math.exp(-e.deltaY * 0.0012))); lastInput = performance.now(); idleT = 0; }, {passive: false});
 
-// alt bilgi: dokunmatik cihazda mobil, fareli cihazda bilgisayar komutlari
+// alt bilgi: dokunmatik cihazda mobil, fareli cihazda bilgisayar komutlari; sahneye gore degisir
 const hint = document.getElementById("hint");
 const HINTS = {
-  touch: "kaydır: döndür · iki parmak: yakınlaş · dokun: durdur · çift dokun: sıfırla",
-  mouse: "sürükle: döndür · tekerlek: yakınlaş · tıkla: durdur · çift tık: sıfırla",
+  intro: {touch: "kaydır: mektubu çevir · kalbe dokun: aç", mouse: "sürükle: mektubu çevir · kalbe tıkla: aç"},
+  open: {touch: "", mouse: ""},
+  loop: {touch: "kaydır: döndür · iki parmak: yakınlaş · dokun: durdur · çift dokun: sıfırla",
+         mouse: "sürükle: döndür · tekerlek: yakınlaş · tıkla: durdur · çift tık: sıfırla"},
 };
-const setHint = mode => { hint.textContent = HINTS[mode]; };
-setHint(matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches ? "touch" : "mouse");
-addEventListener("pointerdown", e => setHint(e.pointerType === "touch" || e.pointerType === "pen" ? "touch" : "mouse"), true);
+let hintMode = matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches ? "touch" : "mouse", hintKey = "";
+const updateHint = force => {
+  const key = phase === "intro" ? "intro" : locked() ? "open" : "loop";
+  if (force || key + hintMode !== hintKey) { hintKey = key + hintMode; hint.textContent = HINTS[key][hintMode]; }
+};
+updateHint(true);
+addEventListener("pointerdown", e => { hintMode = e.pointerType === "touch" || e.pointerType === "pen" ? "touch" : "mouse"; updateHint(); }, true);
 // tarayicinin kendi sayfa yakinlastirmasini engelle: iki parmak sadece modeli yakinlastirsin
 const stop = e => e.preventDefault();
 ["gesturestart", "gesturechange", "gestureend"].forEach(x => document.addEventListener(x, stop, {passive: false}));
@@ -589,7 +1275,8 @@ const togglePause = () => { paused = !paused; pp.textContent = paused ? "▶" : 
 pp.addEventListener("click", togglePause);
 addEventListener("keydown", e => {
   if (e.code === "Space") { e.preventDefault(); togglePause(); }
-  else if (e.key === "r" || e.key === "R") t = 0;
+  else if (e.key === "Enter" && phase === "intro") openLetter();
+  else if (e.key === "r" || e.key === "R") restartIntro();
 });
 document.getElementById("fs").addEventListener("click", () => {
   try { document.fullscreenElement ? document.exitFullscreen() : (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement); } catch (e) {}
@@ -597,26 +1284,67 @@ document.getElementById("fs").addEventListener("click", () => {
 let rt; const onResize = () => { clearTimeout(rt); rt = setTimeout(() => renderer.resize(), 150); };
 addEventListener("resize", onResize); addEventListener("orientationchange", onResize);
 if (window.visualViewport) visualViewport.addEventListener("resize", onResize);
-let it; const wake = () => { document.body.classList.remove("idle"); clearTimeout(it); it = setTimeout(() => document.body.classList.add("idle"), 3000); };
+let it; const wake = () => { document.body.classList.remove("idle"); clearTimeout(it); it = setTimeout(() => document.body.classList.add("idle"), phase === "intro" ? 6000 : 3000); };
 ["pointermove", "pointerdown", "keydown", "wheel"].forEach(x => addEventListener(x, wake)); wake();
 
+// mektup: bos kalinca hafifce salinir, arada donup arka yuzunu gosterir
+function introCamera(dt) {
+  if (dragging) return;
+  cam.yaw += cam.vy; cam.pitch = clampPitch(cam.pitch + cam.vp); cam.vy *= 0.92; cam.vp *= 0.92;
+  const prev = idleT; idleT += dt;
+  if (prev <= IDLE0 && idleT > IDLE0) yawBase = Math.round(cam.yaw / (2 * Math.PI)) * 2 * Math.PI;
+  if (idleT <= IDLE0) return;
+  const c = idleT - IDLE0, n = Math.floor(c / 15), cc = c - n * 15;
+  const flip = smooth((cc - 6) / 2.5) + smooth((cc - 12) / 2.5);
+  const target = yawBase + 2 * Math.PI * n + Math.PI * flip + 0.16 * Math.sin(tI * 0.7);
+  const k = 1 - Math.exp(-dt * 2.2);
+  cam.yaw += (target - cam.yaw) * k; cam.pitch += (INTRO_PITCH + 0.05 * Math.sin(tI * 0.5) - cam.pitch) * k;
+}
+
+const textOverlay = R => letter.overlay(R);
 let fpsT = 0, fpsN = 0; window.__fps = 0;
-function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  if (!paused) t += dt;
-  if (!dragging) {
+function step(dt, now) {
+  const run = paused ? 0 : dt;
+  if (phase === "intro") tI += run;
+  else if (phase === "open") { tO += run; t = Math.max(0, tO - OPEN.bloom); if (tO >= OPEN.end) phase = "loop"; }
+  else t += run;
+  let zmul = 1;
+  if (phase === "intro") { introCamera(dt); zmul = introZoom(); }
+  else if (locked()) {
+    const e = smooth((tO - OPEN.cam0) / (OPEN.cam1 - OPEN.cam0));
+    yawFront += run * 2 * Math.PI / 40 * smooth((tO - 4) / 2);
+    cam.yaw += (yawFront - cam.yaw) * (1 - Math.exp(-dt * 3));
+    cam.pitch = pitchOpen + (PITCH0 - pitchOpen) * e;
+    zmul = introZoom() + (1 - introZoom()) * e;
+  } else if (!dragging) {
     // birakinca hafif atalet, bir sure dokunulmazsa yavasca kendi doner
     cam.yaw += cam.vy; cam.pitch = clampPitch(cam.pitch + cam.vp);
     cam.vy *= 0.92; cam.vp *= 0.92;
     if (now - lastInput > 4000) cam.yaw += dt * 2 * Math.PI / 40;
   }
-  const parts = bq.scene(t, bufA, bufB);
-  renderer.render(parts, cam.yaw, cam.pitch, cam.zoom);
+  updateHint();
+  { const {cols, rows, cw, ch} = renderer, asp = ch / cw, K = ZOOM * Math.min(rows, cols / asp) * cam.zoom * zmul;
+    letter.res = [Math.max(40, Math.min(TW, Math.round(EW * K * asp))), Math.max(26, Math.min(TH, Math.round(EH * K)))]; }
+  letter.update(phase, tI, tO, run, cam.yaw, cam.pitch);
+  let parts = [];
+  if (phase === "open" && tO >= OPEN.bloom) {
+    // cicek alevlerin icinden dogar: kucukten buyur, zarfin icinden one cikar
+    parts = bq.scene(t, bufA, bufB, false);
+    const e = smooth((tO - 1.6) / 4.2);
+    const oy = 0.12 - 0.67 * smooth((tO - 1.2) / 1.6) + 0.55 * smooth((tO - 6.3) / 1.2);
+    bufA.xf = [0.32 + 0.68 * e, 0, oy, 0.2 * (1 - e)];
+  } else if (phase === "loop") { bufA.xf = null; parts = bq.scene(t, bufA, bufB, t >= PERIOD); }
+  parts = parts.concat(letter.parts());
+  renderer.render(parts, cam.yaw, cam.pitch, cam.zoom * zmul, {env: letter.active ? letter : null, overlay: phase === "open" ? textOverlay : null});
+}
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (!window.__manual) step(dt, now);
   fpsN++; if (now - fpsT > 1000) { window.__fps = fpsN * 1000 / (now - fpsT); fpsT = now; fpsN = 0; }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__debug = {bq, renderer, cam, setT: v => (t = v)};
+window.__debug = {bq, renderer, cam, letter, step, openLetter, restartIntro, heartHit, get phase() { return phase; }, get tO() { return tO; }, get tI() { return tI; }};
 }
 </script>
 </body>
