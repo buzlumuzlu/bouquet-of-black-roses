@@ -50,6 +50,18 @@ body.story canvas{left:50%;width:calc(100vh*9/16);transform:translateX(-50%)}
   transition:transform .95s cubic-bezier(.2,.85,.25,1),opacity .95s;transform-style:preserve-3d}
 #note p{margin:0;white-space:pre-line;color:#f6e4eb;font:700 clamp(21px,5.4vw,29px)/1.5 "Dancing Script","Great Vibes",cursive;text-shadow:0 1px 2px #000,0 0 14px rgba(200,80,120,.45)}
 #note small{position:absolute;left:0;right:0;bottom:14px;text-align:center;font:italic 12px Georgia,serif;color:#bfa9b3;opacity:.7}
+#stamp{position:fixed;inset:0;display:grid;place-items:center;z-index:4;perspective:1100px;cursor:pointer;touch-action:manipulation;background:radial-gradient(ellipse at center,rgba(20,4,10,.35),rgba(0,0,0,.55));transition:background .9s}
+#stamp[hidden]{display:none}
+#stamp .st{width:min(74vw,calc(62vh*.78));padding:clamp(12px,2.6vmin,18px);background:#e4d3d7;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,radial-gradient(circle at 50% 50%,#0000 4.6px,#000 5px) 50% 50%/14px 14px;
+  mask:linear-gradient(#000 0 0) content-box,radial-gradient(circle at 50% 50%,#0000 4.6px,#000 5px) 50% 50%/14px 14px;
+  filter:drop-shadow(0 18px 34px rgba(0,0,0,.7));transition:transform 1s cubic-bezier(.2,.85,.25,1),opacity 1s;transform-style:preserve-3d}
+#stamp .ph{position:relative;border:2px solid #5a1a2e;outline:1px solid rgba(90,26,46,.5);outline-offset:3px;overflow:hidden;background:#12030a}
+#stamp img{display:block;width:100%;height:auto;filter:contrast(1.05) saturate(1.05)}
+#stamp .ph::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(10,1,5,.92),rgba(10,1,5,0) 38%),radial-gradient(circle at 50% 42%,rgba(255,120,160,.12),transparent 60%);pointer-events:none}
+#stamp p{position:absolute;left:0;right:0;bottom:4%;margin:0;z-index:1;text-align:center;color:#fbe7ee;font:700 clamp(26px,6.4vmin,46px)/1 "Dancing Script","Great Vibes",cursive;text-shadow:0 2px 3px #000,0 0 18px rgba(230,70,120,.7)}
+#stamp p span{color:#e8768f}
+#stamp .pm{position:absolute;top:5%;right:5%;z-index:1;width:clamp(54px,12vmin,82px);aspect-ratio:1;display:grid;place-items:center;border:2px solid rgba(240,200,210,.45);border-radius:50%;color:rgba(240,200,210,.6);font:italic 700 clamp(9px,1.9vmin,13px) Georgia,serif;transform:rotate(-14deg)}
 #load{position:fixed;inset:0;display:grid;place-items:center;font-style:italic;opacity:.7;pointer-events:none}
 </style>
 </head>
@@ -69,6 +81,7 @@ body.story canvas{left:50%;width:calc(100vh*9/16);transform:translateX(-50%)}
     <button type="button" role="menuitem" data-act="fs"><span>⤢</span><b>Tam ekran</b></button>
   </div>
 </div>
+<div id="stamp" hidden><div class="st"><div class="ph"><img src="img/pul.jpg" alt="Semih ve Aleyna"><i class="pm">✦ 2027 ✦</i><p>Semih <span>&amp;</span> Aleyna</p></div></div></div>
 <div id="note" hidden><div class="pp"><p id="noteTxt"></p><small>kapatmak için dokun</small></div></div>
 <div id="share" hidden role="dialog" aria-label="Paylaş">
   <p id="shTxt"></p>
@@ -1047,6 +1060,11 @@ class Letter {
   toWorld(f, yc, zc) { return [f.hy + f.ct * (yc - f.hy) + f.st * (zc - f.zt), f.zt - f.st * (yc - f.hy) + f.ct * (zc - f.zt)]; }
   frontY(X, Z) { return -(ET / 2 + EP * puff(X, Z, this.zc)); }
   apex(f, off) { const z = f.zt - EF; return this.toWorld(f, this.frontY(0, z) - EPS - off, z); }
+  // pulun merkezi (arka yuz, dunya koordinati): tiklayinca buyur
+  stampInfo() {
+    const tx = this.SX + this.SW / 2, ty = this.SY + this.SH / 2, X = EW * (1 - tx / TW) - EW / 2, Z = this.zc + EH / 2 - ty / TH * EH;
+    return {x: X, y: ET / 2 + EP * puff(X, Z, this.zc) + EPS, z: Z, r: this.SW / TW * EW * 0.62, visible: this.phase === "intro"};
+  }
   heartInfo() {
     const f = this.frame(), [y, z] = this.apex(f, 0.08);
     return {x: 0, y, z, nY: f.nY, nZ: f.nZ, visible: this.heartA > 0.5 && this.phase === "intro"};
@@ -1192,9 +1210,16 @@ class Letter {
     c.save(); c.beginPath(); c.rect(x0, y0, pw, phh); c.clip();
     const sky = c.createLinearGradient(0, y0, 0, y0 + phh); sky.addColorStop(0, "#3a0820"); sky.addColorStop(0.5, "#8e2248"); sky.addColorStop(0.85, "#e0606a"); sky.addColorStop(1, "#ff9a80");
     c.fillStyle = sky; c.fillRect(x0, y0, pw, phh);
+    const photo = PUL.complete && PUL.naturalWidth > 0;
+    if (photo) {   // sevgililerin fotografi (koyu bordo tonlu), hafifce nefes alir gibi yakinlasir
+      const k = 1.04 + 0.03 * Math.sin(tt * 0.9), w = pw * k, h = w * PUL.naturalHeight / PUL.naturalWidth;
+      c.drawImage(PUL, x0 + (pw - w) / 2, y0 + (phh - h) / 2 - 2, w, h);
+    } else
     for (const [u, v, p] of this.stars) { c.fillStyle = `rgba(255,220,230,${0.3 + 0.5 * Math.abs(Math.sin(tt * 1.7 + p * 9))})`; c.fillRect(x0 + u * pw, y0 + 4 + v * phh * 0.6, 1.6, 1.6); }
+    if (!photo) {
     c.fillStyle = "rgba(240,214,220,0.9)"; c.beginPath(); c.arc(x0 + pw - 11, y0 + 11, 6, 0, 7); c.fill();
     c.fillStyle = "#3c0921"; c.beginPath(); c.arc(x0 + pw - 8, y0 + 9, 5, 0, 7); c.fill();
+    }
     const c5 = tt % 5, kiss = smooth((c5 - 0.3) / 1.3) * (1 - smooth((c5 - 3.6) / 1.0)), ka = c5 - 1.55;
     const cx = x0 + pw / 2, base = y0 + phh + 2, gap = 21 - 9.5 * kiss;
     if (ka > 0 && ka < 2.8) {
@@ -1202,9 +1227,11 @@ class Letter {
       gg.addColorStop(0, `rgba(255,90,140,${0.5 * (1 - ka / 2.8)})`); gg.addColorStop(1, "rgba(255,90,140,0)");
       c.fillStyle = gg; c.fillRect(x0, y0, pw, phh);
     }
+    if (!photo) {
     c.fillStyle = "#080204"; c.beginPath(); c.moveTo(x0, base); c.quadraticCurveTo(cx, base - 16, x0 + pw, base - 4); c.lineTo(x0 + pw, base); c.fill();
     c.save(); c.translate(cx, base); c.scale(0.9, 0.9);
     drawPerson(c, -gap, 0, 1, false); drawPerson(c, gap, 0, -1, true); c.restore();
+    }
     if (ka > 0 && ka < 2.8) {
       const a = 1 - ka / 2.8;
       for (let i = 0; i < 9; i++) {
@@ -1631,6 +1658,7 @@ class Letter {
   }
 }
 
+const PUL = new Image(); PUL.src = "img/pul.jpg";   // puldaki sevgililer (koyu bordo tonlu fotograf)
 // ---------------------------------------------------------------- not kagidi: alevlerden cicekle birlikte cikar, sag ust koseye konar
 // Kagittaki yazi (degistirmek icin sadece burayi duzenle)
 const NOTE_TEXT = "Sevgili Aleyna,\n\nBu siyah güller, kalbimin sana yazdığı en karanlık ama en sıcak mektup.\nYeni yılımız aşkla dolsun.\n\nSeni seviyorum.";
@@ -1886,6 +1914,26 @@ const noteEl = document.getElementById("note"), notePP = noteEl.querySelector(".
 document.getElementById("noteTxt").textContent = NOTE_TEXT;
 const noteFrom = () => { const h = note.hit || {x: innerWidth * 0.9, y: innerHeight * 0.3}; return `translate(${(h.x - innerWidth / 2).toFixed(0)}px, ${(h.y - innerHeight / 2).toFixed(0)}px) scale(.14) rotateY(70deg) rotateZ(-10deg)`; };
 let noteTm = 0, noteAt = 0;
+// pul: tiklayinca ekranda buyur, "Semih & Aleyna"; tekrar dokununca ya da bir sure dokunulmazsa yerine doner
+const stampEl = document.getElementById("stamp"), stampST = stampEl.querySelector(".st");
+let stampOpen = false, stampTm = 0, stampIdle = 0, stampAt = 0, stampFromXY = null;
+const stampFrom = () => { const [x, y] = stampFromXY || [innerWidth * 0.7, innerHeight * 0.3]; return `translate(${(x - innerWidth / 2).toFixed(0)}px, ${(y - innerHeight / 2).toFixed(0)}px) scale(.08) rotateY(-180deg) rotateZ(12deg)`; };
+const armStampIdle = () => { clearTimeout(stampIdle); stampIdle = setTimeout(closeStamp, 7000); };
+const openStamp = (x, y) => {
+  if (stampOpen) return; clearTimeout(stampTm); stampOpen = true; stampAt = performance.now(); stampFromXY = [x, y];
+  stampST.style.transition = "none"; stampST.style.transform = stampFrom(); stampST.style.opacity = "0.3"; stampEl.style.background = "transparent"; stampEl.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => { stampST.style.transition = ""; stampST.style.transform = "rotateZ(-2deg)"; stampST.style.opacity = "1"; stampEl.style.background = ""; }));
+  sound.rustle(); if (sound.ctx && sound.ctx.state === "running") sound.thump(sound.ctx.currentTime + 0.05, 0.6);
+  armStampIdle();
+};
+const closeStamp = () => {
+  if (!stampOpen) return; clearTimeout(stampIdle);
+  stampST.style.transform = stampFrom(); stampST.style.opacity = "0"; stampEl.style.background = "transparent"; sound.rustle();
+  stampTm = setTimeout(() => { stampEl.hidden = true; stampOpen = false; }, 950);
+};
+stampEl.addEventListener("click", e => { e.stopPropagation(); if (performance.now() - stampAt > 450) closeStamp(); });
+stampEl.addEventListener("pointerdown", e => e.stopPropagation());
+["pointermove", "keydown", "wheel"].forEach(x => addEventListener(x, () => { if (stampOpen) armStampIdle(); }));
 const openNote = () => {
   if (note.isOpen) return; clearTimeout(noteTm); noteAt = performance.now();
   notePP.style.transition = "none"; notePP.style.transform = noteFrom(); notePP.style.opacity = "0.2"; noteEl.hidden = false; note.isOpen = true;
@@ -1907,7 +1955,7 @@ const syncSnd = () => { const on = soundWanted && sound.ctx; setItem("sound", on
 const openMenu = v => { menu.hidden = !v; menuBtn.setAttribute("aria-expanded", v); menuBtn.textContent = v ? "✕" : "☰"; document.body.classList.toggle("menu", v); };
 menuBtn.addEventListener("click", e => { e.stopPropagation(); openMenu(menu.hidden); });
 addEventListener("pointerdown", e => { if (!menu.hidden && !e.target.closest("#ui")) openMenu(false); }, true);
-addEventListener("keydown", e => { if (e.key === "Escape") { openMenu(false); closeNote(); } });
+addEventListener("keydown", e => { if (e.key === "Escape") { openMenu(false); closeNote(); closeStamp(); } });
 let hintOn = false; document.getElementById("hint").classList.add("off"); infoBtn.setAttribute("aria-pressed", false);   // ipuclari baslangicta kapali
 infoBtn.addEventListener("click", e => { e.stopPropagation(); hintOn = !hintOn; infoBtn.setAttribute("aria-pressed", hintOn); document.getElementById("hint").classList.toggle("off", !hintOn); });
 // tarayicilar sesi ancak ilk dokunustan sonra acar
@@ -1936,6 +1984,13 @@ const heartHit = (x, y) => {
   const [hx, hy, ppu] = renderer.project(h.x, h.y, h.z);
   return Math.hypot(x - hx, y - hy) < Math.max(30, ppu * 0.32);
 };
+const stampHit = (x, y) => {
+  const h = letter.stampInfo(); if (!h.visible || !renderer.cam) return false;
+  const {cy, cp} = renderer.cam;
+  if (cy * cp > -0.25) return false;   // arka yuz bize donuk degil
+  const [sx, sy, ppu] = renderer.project(h.x, h.y, h.z);
+  return Math.hypot(x - sx, y - sy) < Math.max(26, ppu * h.r);
+};
 const openLetter = () => {
   if (phase !== "intro") return;
   phase = "open"; tO = 0; openAt = performance.now(); pitchOpen = cam.pitch; yawFront = Math.round(cam.yaw / (2 * Math.PI)) * 2 * Math.PI;
@@ -1943,6 +1998,7 @@ const openLetter = () => {
   if (sound.ctx && sound.ctx.state === "running") { const n = sound.ctx.currentTime; sound.thump(n, 1); sound.whoosh(n + 0.4); }
 };
 const restartIntro = () => {
+  if (stampOpen) { stampEl.hidden = true; stampOpen = false; clearTimeout(stampIdle); }
   if (note.isOpen) { noteEl.hidden = true; note.isOpen = false; }
   phase = "intro"; tI = tO = t = 0; letter.reset(); renderer.heat.fill(0); renderer.heatLive = false; idleT = IDLE0; yawBase = 0;
   cam.yaw = 0; cam.pitch = INTRO_PITCH; cam.zoom = 1; cam.vy = cam.vp = 0; updateHint(true);
@@ -1957,7 +2013,7 @@ cv.addEventListener("pointerdown", e => {
   if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom0 = cam.zoom; }
 });
 cv.addEventListener("pointermove", e => {
-  if (e.pointerType === "mouse" && !pointers.size) cv.classList.toggle("heart", phase === "intro" ? heartHit(e.clientX, e.clientY) : note.hitTest(e.clientX, e.clientY));
+  if (e.pointerType === "mouse" && !pointers.size) cv.classList.toggle("heart", phase === "intro" ? heartHit(e.clientX, e.clientY) || stampHit(e.clientX, e.clientY) : note.hitTest(e.clientX, e.clientY));
   if (!pointers.has(e.pointerId)) return;
   const [px, py] = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
   lastInput = performance.now(); idleT = 0;
@@ -1981,7 +2037,7 @@ const up = e => {
   const g = gesture; gesture = null;
   if (!g || !g.tap || e.type === "pointercancel" || performance.now() - g.t > 300) return;
   // mektup: sadece atan kalbe dokunmak acar
-  if (phase === "intro") { if (heartHit(e.clientX, e.clientY)) openLetter(); return; }
+  if (phase === "intro") { if (heartHit(e.clientX, e.clientY)) openLetter(); else if (stampHit(e.clientX, e.clientY)) openStamp(e.clientX, e.clientY); return; }
   if (note.hitTest(e.clientX, e.clientY)) { openNote(); return; }
   // tek dokunma/tiklama: durdur-devam; hizli ikinci dokunma: kamerayi sifirla
   const now = performance.now();
@@ -2189,7 +2245,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__debug = {note, sound, bq, renderer, cam, letter, step, openLetter, restartIntro, heartHit, get phase() { return phase; }, get tO() { return tO; }, get tI() { return tI; }};
+window.__debug = {stampHit: (x, y) => stampHit(x, y), note, sound, bq, renderer, cam, letter, step, openLetter, restartIntro, heartHit, get phase() { return phase; }, get tO() { return tO; }, get tI() { return tI; }};
 }
 </script>
 </body>
