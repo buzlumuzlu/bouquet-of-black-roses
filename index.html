@@ -7,7 +7,7 @@
 <title>Siyah gül buketi 3D</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Grenze+Gotisch:wght@700;900&family=Great+Vibes&family=Mountains+of+Christmas:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Great+Vibes&family=Mountains+of+Christmas:wght@700&display=swap" rel="stylesheet">
 <meta name="claude:search" content="Tarayıcıda gerçek zamanlı çizilen, ASCII karakterlerden oluşan 3D siyah gül ve lilyum buketi. Fareyle sürükleyerek döndürülür, tekerlekle yakınlaştırılır; buket parçacıklardan oluşup açar, yarı saydam kağıda sarılır ve kor gibi parçacıklara dağılıp kesintisiz döngüde yeniden başlar. Karanlık, tam ekran bir ASCII art / generative art sahnesi.">
 <style>
 :root{color-scheme:dark}
@@ -33,12 +33,6 @@ body.idle #hint,body.idle:not(.menu) #ui{opacity:0}
 #menu button:hover,#menu button:focus-visible{background:#22141b;outline:none}
 #menu span{width:22px;text-align:center;color:#d8a0b4}
 @keyframes drop{from{opacity:0;transform:translateY(-8px) scaleY(.85)}to{opacity:1;transform:none}}
-#love{position:fixed;left:0;right:0;top:8vh;display:flex;flex-wrap:wrap;justify-content:center;column-gap:.3em;pointer-events:none;font:700 min(12vh,7.4vw)/1.08 "Grenze Gotisch","Cinzel",Georgia,serif;letter-spacing:.02em;perspective:800px;visibility:hidden;z-index:2;padding:0 4vw}
-#love .w{display:flex;white-space:nowrap;transform-style:preserve-3d}
-#love span{display:inline-block;color:#ecdbe3;text-shadow:1px 1px 0 #b48aa0,2px 2px 0 #8a5a70,3px 3px 0 #6e4258,4px 4px 0 #54304a,5px 5px 0 #3c2236,6px 7px 10px rgba(0,0,0,.7),0 0 22px rgba(214,140,176,.35);will-change:transform,opacity}
-#love span.p{color:#f0bcd0}
-#love i{display:inline-block;width:.3em}
-@media (max-aspect-ratio:4/5){#love{flex-direction:column;align-items:center;font-size:min(9vh,14.5vw);top:9vh}}
 #load{position:fixed;inset:0;display:grid;place-items:center;font-style:italic;opacity:.7;pointer-events:none}
 </style>
 </head>
@@ -46,7 +40,6 @@ body.idle #hint,body.idle:not(.menu) #ui{opacity:0}
 <canvas id="c" aria-label="Fareyle döndürülebilen 3D siyah gül ve lilyum buketi"></canvas>
 <p id="load">buket hazırlanıyor…</p>
 <p id="hint"></p>
-<div id="love" aria-hidden="true"><div class="w">Aleyna</div><div class="w">Seni<i> </i>Seviyorum</div></div>
 <div id="ui">
   <button id="info" type="button" aria-label="İpuçlarını göster / gizle" aria-pressed="true">i</button>
   <button id="menuBtn" type="button" aria-label="Menü" aria-expanded="false" aria-controls="menu">☰</button>
@@ -652,7 +645,9 @@ function rrect(c, x, y, w, h, r) {
 const ORN_COLS = [[255, 214, 140], [255, 70, 90], [120, 255, 160], [150, 200, 255], [210, 140, 255]];
 const BEAT = 1.15, INTRO_PITCH = 0.1, IDLE0 = 2.5, SEAL_R = 40;
 const SCRIPT = '"Great Vibes", "Pinyon Script", "Segoe Script", "Brush Script MT", cursive';
-const XMAS = '"Grenze Gotisch", "Cinzel", Georgia, serif';   // okunakli gotik (blackletter)
+const LOVEF = '"Cinzel", "Trajan Pro", Georgia, serif';   // oyma harfli, karanlik klasik yazi: ASCII karakterlerle de net okunur
+// yazinin karisik paleti: gul kurusu, pembe lilyum, mor lilyum (siyah zeminde cicekle uyumlu)
+const LOVE_COLS = [[214, 92, 132], [238, 160, 192], [168, 118, 222]];
 const LOVE = "Aleyna Seni Seviyorum", FOR = "for Aleyna";
 // acilis zaman cizelgesi (saniye, kalbe tiklandiktan sonra)
 const OPEN = {swell: 0.5, flap0: 0.35, flap1: 1.9, bloom: 1.0, burn0: 2.6, burn1: 6.2, cam0: 2.4, cam1: 6.0, free: 6.5, txt0: 4.2, txt1: 8.8, end: 13.5};
@@ -1384,51 +1379,85 @@ class Letter {
       }
     }
   }
-  // ---- "Aleyna Seni Seviyorum": yilbasi yazisi; belirir, susler sacilir, sonra parcalanip kaybolur
+  // ---- "Aleyna Seni Seviyorum": cicek gibi ASCII karakterlerden olusur; parcaciklar toplanarak gelir, parcalanip dagilir
   buildMask(R) {
-    const S = 2, cv2 = document.createElement("canvas"); cv2.width = R.cols * S; cv2.height = R.rows * S;
+    const S = 4, cols = R.cols, rows = R.rows, cv2 = document.createElement("canvas"); cv2.width = cols * S; cv2.height = rows * S;
     const g = cv2.getContext("2d", {willReadFrequently: true});
-    // dikey (telefon) ekranda iki satir: daha buyuk ve okunakli
-    const lines = R.h > R.w * 1.2 ? ["Aleyna", "Seni Seviyorum"] : [LOVE];
-    g.font = `900 100px ${XMAS}`; const w100 = Math.max(...lines.map(l => g.measureText(l).width));
-    const fs = Math.min(R.h * (lines.length > 1 ? 0.085 : 0.12), 0.9 * R.w * 100 / w100), yc = R.h * (lines.length > 1 ? 0.15 : 0.13);
+    // yatay ekranda: "Aleyna" ustte, "Seni Seviyorum" altta (cicegi cerceveler); dikey ekranda ikisi de ustte
+    // yatay ekranda: "Aleyna" ustte, "Seni Seviyorum" altta (cicegi cerceveler); dikey ekranda "Aleyna" ustte, "Seni / Seviyorum" altta
+    const portrait = R.h > R.w * 1.1, wd = t => (g.font = `900 100px ${LOVEF}`, g.measureText(t).width / 100);
+    try { g.letterSpacing = "0.06em"; } catch (e) {}
+    let L;
+    if (portrait) {
+      const fB = Math.min(R.h * 0.075, 0.9 * R.w / wd("Seviyorum")), fA = Math.min(R.h * 0.1, 0.84 * R.w / wd("Aleyna"));
+      L = [["Aleyna", fA, R.h * 0.19], ["Seni", fB, R.h * 0.72], ["Seviyorum", fB, R.h * 0.72 + fB * 1.05]];
+    } else {
+      L = [["Aleyna", Math.min(R.h * 0.19, 0.62 * R.w / wd("Aleyna")), R.h * 0.105],
+           ["Seni Seviyorum", Math.min(R.h * 0.12, 0.86 * R.w / wd("Seni Seviyorum")), R.h * 0.855]];
+    }
+    const fMin = Math.min(...L.map(l => l[1]));
     g.setTransform(S / R.cw, 0, 0, S / R.ch, 0, 0);
-    g.font = `900 ${fs}px ${XMAS}`; g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillStyle = g.strokeStyle = "#fff"; g.lineWidth = fs * 0.035; g.lineJoin = "round";
-    const centers = lines.map((l, i) => yc + (i - (lines.length - 1) / 2) * fs * 1.1);
-    lines.forEach((l, i) => { g.fillText(l, R.w / 2, centers[i]); g.strokeText(l, R.w / 2, centers[i]); });
-    const d = g.getImageData(0, 0, cv2.width, cv2.height).data, W2 = cv2.width, cols = R.cols, rows = R.rows;
-    const m = {x: [], y: [], v: [], r: [], vx: [], cap: [], rel: [], gen: R.gen, font: document.fonts?.status, deco: []};
-    const on = new Float32Array(cols * rows);
-    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-      let s = 0; for (let a = 0; a < S; a++) for (let b = 0; b < S; b++) s += d[((y * S + a) * W2 + x * S + b) * 4];
-      on[y * cols + x] = s / (S * S * 255);
+    g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = g.strokeStyle = "#fff"; g.lineJoin = "round";
+    g.textBaseline = "alphabetic";
+    for (const l of L) {   // harflerin gercek yuksekligine gore ortala (ustten tasmasin)
+      const [s, f, y] = l; g.font = `900 ${f}px ${LOVEF}`; const mt = g.measureText(s);
+      const asc = mt.actualBoundingBoxAscent || f * 0.7, des = mt.actualBoundingBoxDescent || 0, by = y + (asc - des) / 2;
+      l[2] = by - (asc - des) / 2; g.lineWidth = f * 0.02; g.fillText(s, R.w / 2, by); g.strokeText(s, R.w / 2, by);
     }
-    let x0 = cols, x1 = 0, y0 = rows, y1 = 0;
-    m.on = on; m.capG = new Uint8Array(cols * rows); m.relG = new Float32Array(cols * rows);
+    const d = g.getImageData(0, 0, cv2.width, cv2.height).data, W2 = cv2.width, n = cols * rows;
+    const cov = new Float32Array(n);
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-      const s = on[y * cols + x]; if (s <= 0.18) continue;
-      m.x.push(x); m.y.push(y); m.v.push(Math.min(1, s * 1.4)); m.r.push(Math.random()); m.vx.push(Math.random() * 2 - 1);
-      m.cap.push(y > 0 && on[(y - 1) * cols + x] <= 0.18 ? 1 : 0);   // harfin ust kenari: kar ortusu
-      const py = (y + 0.5) * R.ch, ci0 = centers.reduce((b, cc, i) => Math.abs(cc - py) < Math.abs(centers[b] - py) ? i : b, 0);
-      m.rel.push(clamp01((py - centers[ci0] + fs * 0.36) / (fs * 0.72)));   // satir icindeki dikey konum (renk gecisi)
-      m.capG[y * cols + x] = m.cap[m.cap.length - 1]; m.relG[y * cols + x] = m.rel[m.rel.length - 1];
-      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      let s = 0; for (let a = 0; a < S; a++) { const o = ((y * S + a) * W2 + x * S) * 4; for (let b = 0; b < S; b++) s += d[o + b * 4]; }
+      cov[y * cols + x] = s / (S * S * 255);
     }
-    m.x0 = x0; m.x1 = x1; m.y0 = y0; m.y1 = y1; m.cx = (x0 + x1) / 2; m.cy = (y0 + y1) / 2; m.asp = R.ch / R.cw; m.D = Math.max(20, 1.6 * (x1 - x0));
-    // etrafa sacilacak susler: kar tanesi, baston seker, sarmal seker, top, yildiz
-    const kinds = ["flake", "flake", "flake", "cane", "candy", "ball", "star"], n = Math.round(Math.min(60, Math.max(24, (x1 - x0) / 3)));
-    for (let k = 0; k < n; k++) {
-      const a = Math.random() * Math.PI * 2, rx = (x1 - x0) / 2 + 4 + Math.random() * cols * 0.08, ry = (y1 - y0) / 2 + 2 + Math.random() * rows * 0.07;
-      m.deco.push({kind: kinds[k % kinds.length], sx: x0 + Math.random() * (x1 - x0), sy: y0 + Math.random() * (y1 - y0),
-                   tx: (x0 + x1) / 2 + Math.cos(a) * rx, ty: (y0 + y1) / 2 + Math.sin(a) * ry, r: Math.random(), hue: Math.random() < 0.5});
+    // kabartma: kenara uzaklik (piksel) -> yukseklik -> isik (harfler 3D gibi parlar)
+    const cw = R.cw, ch = R.ch, dg = Math.hypot(cw, ch), dist = new Float32Array(n);
+    for (let c = 0; c < n; c++) dist[c] = cov[c] > 0.35 ? 1e6 : 0;
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const c = y * cols + x; if (!dist[c]) continue; let v = dist[c];
+      if (x > 0) v = Math.min(v, dist[c - 1] + cw); if (y > 0) { v = Math.min(v, dist[c - cols] + ch); if (x > 0) v = Math.min(v, dist[c - cols - 1] + dg); if (x < cols - 1) v = Math.min(v, dist[c - cols + 1] + dg); }
+      dist[c] = v;
+    }
+    for (let y = rows - 1; y >= 0; y--) for (let x = cols - 1; x >= 0; x--) {
+      const c = y * cols + x; if (!dist[c]) continue; let v = dist[c];
+      if (x < cols - 1) v = Math.min(v, dist[c + 1] + cw); if (y < rows - 1) { v = Math.min(v, dist[c + cols] + ch); if (x < cols - 1) v = Math.min(v, dist[c + cols + 1] + dg); if (x > 0) v = Math.min(v, dist[c + cols - 1] + dg); }
+      dist[c] = v;
+    }
+    const bev = Math.max(cw, fMin * 0.07), H = c => Math.min(1, (dist[c] + cov[c] * cw * 0.6) / bev);
+    const m = {x: [], y: [], g: [], cov: [], u: [], line: [], r: [], a: [], v: [], gen: R.gen, font: document.fonts?.status, deco: [], asp: ch / cw, box: []};
+    const lx = -0.55, ly = -0.75;
+    for (let li = 0; li < L.length; li++) {
+      const f = L[li][1], y0 = Math.max(0, Math.floor((L[li][2] - f * 0.75) / ch)), y1 = Math.min(rows - 1, Math.ceil((L[li][2] + f * 0.75) / ch));
+      let bx0 = cols, bx1 = 0, by0 = rows, by1 = 0; const start = m.x.length;
+      for (let y = y0; y <= y1; y++) for (let x = 1; x < cols - 1; x++) {
+        const c = y * cols + x, cv = cov[c]; if (cv < 0.16) continue;
+        const gx = (H(c + 1) - H(c - 1)) / (2 * cw), gy = (y > 0 && y < rows - 1 ? (H(c + cols) - H(c - cols)) : 0) / (2 * ch);
+        const k = bev * 0.9, nx = -gx * k, ny = -gy * k, nz = 1, nl = Math.hypot(nx, ny, nz);
+        const lit = Math.max(0, (nx * lx + ny * ly) / nl) + 0.55 * nz / nl, h = H(c);
+        m.x.push(x); m.y.push(y); m.cov.push(cv); m.g.push(Math.min(1, (0.2 + 0.75 * lit) * (0.55 + 0.45 * h)));
+        m.r.push(Math.random()); m.a.push(Math.random() * Math.PI * 2); m.v.push(Math.random() * 2 - 1); m.line.push(li);
+        bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y);
+      }
+      for (let i = start; i < m.x.length; i++) m.u.push((m.x[i] - bx0) / Math.max(1, bx1 - bx0));
+      m.box.push([bx0, bx1, by0, by1]);
+    }
+    m.N = m.x.length; m.D = Math.max(18, rows * 0.45);
+    // etrafa sacilacak susler: kar tanesi, baston seker, sarmal seker, top, yildiz (her satirin cevresinde)
+    const kinds = ["flake", "flake", "flake", "cane", "candy", "ball", "star"];
+    for (let li = 0; li < L.length; li++) {
+      const [x0, x1, y0, y1] = m.box[li], nn = Math.round(Math.min(30, Math.max(10, (x1 - x0) / 6)));
+      for (let k = 0; k < nn; k++) {
+        const a = Math.random() * Math.PI * 2, rx = (x1 - x0) / 2 + 3 + Math.random() * cols * 0.06, ry = (y1 - y0) / 2 + 1.5 + Math.random() * rows * 0.04;
+        m.deco.push({kind: kinds[k % kinds.length], sx: x0 + Math.random() * (x1 - x0), sy: y0 + Math.random() * (y1 - y0),
+                     tx: (x0 + x1) / 2 + Math.cos(a) * rx, ty: (y0 + y1) / 2 + Math.sin(a) * ry, r: Math.random(), hue: Math.random() < 0.5});
+      }
     }
     return m;
   }
   overlay(R) {
     const T = this.tO; if (T < OPEN.txt0 - 0.2 || T > OPEN.end) return;
     if (!this.mask || this.mask.gen !== R.gen || this.mask.font !== document.fonts?.status) this.mask = this.buildMask(R);
-    const m = this.mask, {ci, col, zb, pz, cols, rows} = R;
+    const m = this.mask, {ci, col, zb, pz, cols, rows} = R, nch = CHARS.length - 1, asp = m.asp;
     const put = (x, y, kk, cr, cg, cb, a) => {
       x = Math.round(x); y = Math.round(y);
       if (x < 0 || x >= cols || y < 0 || y >= rows || a < 0.04) return;
@@ -1436,14 +1465,42 @@ class Letter {
       if (isFinite(zb[tc]) || isFinite(pz[tc]) || kk <= ci[tc]) return;   // cicegin arkasinda kalir
       ci[tc] = kk; col[tc * 3] = cr * a; col[tc * 3 + 1] = cg * a; col[tc * 3 + 2] = cb * a;
     };
+    // yazi: her karakter bir parcacik. Sarmal cizerek yerine toplanir, sonra cicek gibi yukari suzulup dagilir
+    const tb = (T - OPEN.txt0) * 0.12;
+    for (let i = 0; i < m.N; i++) {
+      const u = m.u[i], r = m.r[i], li = m.line[i];
+      const p = smooth((T - OPEN.txt0 - 0.15 - 0.45 * li - 0.75 * u - 0.45 * r) / 1.5);   // toplanma
+      if (p <= 0) continue;
+      const s = clamp01((T - OPEN.txt1 - 0.4 * li - 1.0 * u - 0.7 * r) / 2.4);           // dagilma
+      if (s >= 1) continue;
+      const q = 1 - p, q2 = q * q, ang = m.a[i] + 3.2 * q, rad = m.D * (0.35 + 0.65 * r) * q2;
+      const se = s * s, sw = Math.sin(T * 2.1 + r * 17) * 2.2 * se;
+      const x = m.x[i] + (Math.cos(ang) * rad + m.v[i] * 9 * se + sw) * asp, y = m.y[i] + Math.sin(ang) * rad * 0.8 - (7 + 14 * r) * se * (1 + 0.6 * se);
+      // karisik palet: gul kurusu -> pembe lilyum -> mor lilyum, zamanla yavasca kayar
+      const h = (u * 1.35 + li * 0.4 + tb + 0.08 * Math.sin(T * 0.8 + m.y[i] * 0.2)) % 1, hh = h * 3, k3 = hh | 0, f = hh - k3;
+      const A = LOVE_COLS[k3 % 3], B = LOVE_COLS[(k3 + 1) % 3];
+      let cr = A[0] + (B[0] - A[0]) * f, cg = A[1] + (B[1] - A[1]) * f, cb = A[2] + (B[2] - A[2]) * f;
+      const gv = m.g[i];
+      const hi = Math.max(0, gv - 0.72) / 0.28, sh = 0.35 + 0.85 * gv;   // isik alan kenarlar sampanya rengine doner
+      cr = (cr * sh) * (1 - hi) + 252 * hi; cg = (cg * sh) * (1 - hi) + 228 * hi; cb = (cb * sh) * (1 - hi) + 214 * hi;
+      // ucarken parlak, kucuk kivilcim; yerine oturunca tam karakter
+      const tw = 0.75 + 0.25 * Math.sin(T * 9 + r * 40), fly = Math.max(q, s);
+      const kFull = Math.max(2, Math.round((0.25 + 0.75 * gv) * nch * (0.45 + 0.55 * Math.min(1, m.cov[i] * 1.3))));
+      const kk = Math.max(1, Math.round(kFull * (1 - fly) + (2 + 4 * r) * fly));
+      const a = Math.min(1, p * 1.6) * Math.pow(1 - s, 1.3) * (fly > 0.02 ? tw : 1) * (1 + 0.3 * fly);
+      if (fly > 0.02) { cr = cr + (255 - cr) * 0.35 * fly; cg = cg + (215 - cg) * 0.35 * fly; cb = cb + (225 - cb) * 0.25 * fly; }
+      const X = Math.round(x), Y = Math.round(y); if (X < 0 || X >= cols || Y < 0 || Y >= rows || a < 0.04) continue;
+      const tc = Y * cols + X; if (fly > 0.02 && kk <= ci[tc] && ci[tc] && !isFinite(zb[tc])) continue;
+      ci[tc] = kk; col[tc * 3] = Math.min(255, cr * a); col[tc * 3 + 1] = Math.min(255, cg * a); col[tc * 3 + 2] = Math.min(255, cb * a);
+    }
 
     // susler: yaziyla gelir, yaziyla kaybolur
     const ds = smooth((T - OPEN.txt1 - 0.6) / 2.4);
     for (const o of m.deco) {
-      const p = 1 - Math.pow(1 - smooth((T - OPEN.txt0 - 0.2 - o.r * 0.9) / 1.4), 2), a = p * (1 - ds);
+      const p = 1 - Math.pow(1 - smooth((T - OPEN.txt0 - 0.6 - o.r * 1.2) / 1.4), 2), a = p * (1 - ds);
       if (a < 0.04) continue;
       const x = o.sx + (o.tx - o.sx) * p + Math.sin(T * 0.9 + o.r * 9) * 0.8 + (o.tx - o.sx) * ds * 0.4;
-      const y = o.sy + (o.ty - o.sy) * p + Math.sin(T * 0.6 + o.r * 5) * 0.5 + ds * 3 + (T - OPEN.txt0) * 0.35;
+      const y = o.sy + (o.ty - o.sy) * p + Math.sin(T * 0.6 + o.r * 5) * 0.5 - ds * 3;
       const tw = 0.6 + 0.4 * Math.abs(Math.sin(T * 2.3 + o.r * 20));
       if (o.kind === "flake") { put(x, y, 6, 225, 236, 255, a * tw); put(x - 1, y, 3, 200, 214, 240, a * 0.7); put(x + 1, y, 3, 200, 214, 240, a * 0.7); put(x, y - 1, 2, 200, 214, 240, a * 0.6); put(x, y + 1, 2, 200, 214, 240, a * 0.6); }
       else if (o.kind === "star") { put(x, y, 6, 255, 214, 120, a * tw); put(x - 1, y, 1, 255, 200, 110, a * tw * 0.6); put(x + 1, y, 1, 255, 200, 110, a * tw * 0.6); }
@@ -1455,6 +1512,48 @@ class Letter {
 }
 
 // ---------------------------------------------------------------- ses (Web Audio ile uretilir, dosya yok)
+// yanma sesi katmanlari (JS ile bir kez uretilir): kind 0 = alev ugultusu + derin gumbur, kind 1 = citirti ve kivilcim patlamalari
+function fireLoop(kind) {
+  const sr = FIRE_SR, N = Math.round(sr * 4), F = Math.round(sr * 0.25), out = new Float32Array(N + F);
+  let seed = kind ? 977 : 31; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  if (kind === 0) {
+    let l1 = 0, l2 = 0, h = 0, r1 = 0, r2 = 0;
+    const a1 = 1 - Math.exp(-2 * Math.PI * 1300 / sr), a2 = 1 - Math.exp(-2 * Math.PI * 240 / sr), ar = 1 - Math.exp(-2 * Math.PI * 110 / sr);
+    for (let i = 0; i < N + F; i++) {
+      const w = rnd() * 2 - 1, t = i / sr;
+      l1 += a1 * (w - l1); l2 += a1 * (l1 - l2); h += a2 * (l2 - h);   // ~240-1300 Hz arasi hisirti
+      r1 += ar * (w - r1); r2 += ar * (r1 - r2);                         // alcak gumbur
+      const br = 0.75 + 0.25 * Math.sin(2 * Math.PI * 0.5 * t) * Math.sin(2 * Math.PI * 1.25 * t + 1) + 0.12 * Math.sin(2 * Math.PI * 3 * t);
+      out[i] = ((l2 - h) * 2.2 * br + r2 * 7 * (0.8 + 0.2 * Math.sin(2 * Math.PI * 0.75 * t)));
+    }
+  } else {
+    const grain = (at, f, q, dec, amp) => {   // tek bir citirti: rezonansli filtreden gecen kisa gurultu
+      const w0 = 2 * Math.PI * f / sr, al = Math.sin(w0) / (2 * q), b0 = al, a0 = 1 + al, c1 = -2 * Math.cos(w0) / a0, c2 = (1 - al) / a0, g0 = b0 / a0;
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0; const L = Math.round(dec * 6 * sr);
+      for (let k = 0; k < L; k++) {
+        const x = (rnd() * 2 - 1) * Math.exp(-k / (dec * sr)), y = g0 * x - g0 * x2 - c1 * y1 - c2 * y2;
+        x2 = x1; x1 = x; y2 = y1; y1 = y; out[(at + k) % N] += y * amp;
+      }
+    };
+    for (let t = 0; t < 4; t += -Math.log(1 - rnd()) / 26) grain(Math.round(t * sr), 1500 + 5000 * rnd(), 1.4, 0.004 + 0.012 * rnd(), 0.35 + 0.65 * rnd() ** 2);
+    for (let t = 0; t < 4; t += -Math.log(1 - rnd()) / 3) grain(Math.round(t * sr), 250 + 450 * rnd(), 2.5, 0.01 + 0.02 * rnd(), 0.8 + 0.6 * rnd());
+    out.fill(0, N);
+  }
+  // uc kisimdan basa capraz gecis: dongude dikis yeri duyulmaz
+  if (kind === 0) for (let i = 0; i < F; i++) { const a = i / F; out[i] = out[i] * a + out[N + i] * (1 - a); }
+  let pk = 0; for (let i = 0; i < N; i++) pk = Math.max(pk, Math.abs(out[i]));
+  const d = new Float32Array(N), sc = (kind ? 0.6 : 0.45) / (pk || 1);
+  for (let i = 0; i < N; i++) d[i] = out[i] * sc;
+  return d;
+}
+// sayfa acilir acilmaz, kullanici daha dokunmadan arka planda hazirlanir
+const FIRE_SR = 44100, FIRE_PCM = [];
+setTimeout(() => { FIRE_PCM[0] = FIRE_PCM[0] || fireLoop(0); }, 400);
+setTimeout(() => { FIRE_PCM[1] = FIRE_PCM[1] || fireLoop(1); }, 700);
+function fireBuf(ctx, k) {
+  const d = FIRE_PCM[k] = FIRE_PCM[k] || fireLoop(k), b = ctx.createBuffer(1, d.length, FIRE_SR);
+  b.copyToChannel ? b.copyToChannel(d, 0) : b.getChannelData(0).set(d); return b;
+}
 class Sound {
   constructor() { this.ctx = null; this.on = true; this.lastBeat = -1; this.step = 0; this.paused = false; }
   init() {
@@ -1464,7 +1563,7 @@ class Sound {
     this.master = ctx.createGain(); this.master.gain.value = this.on ? 0.9 : 0; this.master.connect(ctx.destination);
     this.noise = ctx.createBuffer(1, sr * 2, sr); const nd = this.noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     // hafif yanki (katedral havasi)
-    const ir = ctx.createBuffer(2, sr * 2.4, sr);
+    const ir = ctx.createBuffer(2, sr * 1.8, sr);
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3); }
     const conv = ctx.createConvolver(); conv.buffer = ir; this.verb = ctx.createGain(); this.verb.gain.value = 0.32; this.verb.connect(conv); conv.connect(this.master);
     this.music = ctx.createGain(); this.music.gain.value = 0.15; this.music.connect(this.master); this.music.connect(this.verb);
@@ -1472,19 +1571,18 @@ class Sound {
     this.theme = 1;
     this.sfx = ctx.createGain(); this.sfx.gain.value = 0.85; this.sfx.connect(this.master);
     this.nextNote = ctx.currentTime + 0.3;
-    // yanma ugultusu: surekli, filtreli gurultu (sesi alev siddetine gore ayarlanir)
-    const roar = ctx.createBufferSource(); roar.buffer = this.noise; roar.loop = true;
-    this.roarBP = this.filt("bandpass", 650, 0.6); this.roarLP = this.filt("lowpass", 1600);
-    this.roarG = ctx.createGain(); this.roarG.gain.value = 0;
-    roar.connect(this.roarBP).connect(this.roarLP).connect(this.roarG).connect(this.sfx);
-    const rumble = ctx.createBufferSource(); rumble.buffer = this.noise; rumble.loop = true; rumble.playbackRate.value = 0.5;
-    this.rumbleG = ctx.createGain(); this.rumbleG.gain.value = 0;
-    rumble.connect(this.filt("lowpass", 180)).connect(this.rumbleG).connect(this.sfx);
+    // yanma sesi: onceden hesaplanmis, kusursuz donen iki ses katmani (ugultu + citirti).
+    // Her karede yeni ses dugumu olusturulmaz; sadece ses seviyesi yumusakca ayarlanir, boylece agir karelerde bile takilmaz
+    const bed = ctx.createBufferSource(); bed.buffer = fireBuf(ctx, 0); bed.loop = true;
+    this.bedG = ctx.createGain(); this.bedG.gain.value = 0; bed.connect(this.bedG).connect(this.sfx);
+    const crk = ctx.createBufferSource(); crk.buffer = fireBuf(ctx, 1); crk.loop = true;
+    this.crkG = ctx.createGain(); this.crkG.gain.value = 0; crk.connect(this.crkG).connect(this.sfx);
+    this.bedV = this.crkV = 0;
     // donus ruzgari: mektubun donus hiziyla birebir artip azalir
     const wind = ctx.createBufferSource(); wind.buffer = this.noise; wind.loop = true;
     this.windBP = this.filt("bandpass", 400, 1.4); this.windG = ctx.createGain(); this.windG.gain.value = 0;
     wind.connect(this.windBP).connect(this.windG).connect(this.sfx);
-    roar.start(); rumble.start(); wind.start();
+    bed.start(); crk.start(ctx.currentTime, 1.7); wind.start();
     if (ctx.state !== "running") ctx.resume();
   }
   setOn(v) { this.on = v; if (this.master) this.master.gain.setTargetAtTime(v ? 0.9 : 0, this.ctx.currentTime, 0.08); }
@@ -1497,10 +1595,6 @@ class Sound {
     o.frequency.setValueAtTime(78, when); o.frequency.exponentialRampToValueAtTime(36, when + 0.18);
     o.connect(this.env(when, amp, 0.012, 0.28)).connect(this.sfx); o.start(when); o.stop(when + 0.32);
     this.src(when, 0.08).connect(this.filt("lowpass", 320)).connect(this.env(when, amp * 0.5, 0.005, 0.06)).connect(this.sfx);
-  }
-  crackle(when, amp) {   // kivilcim citirtisi
-    const d = 0.015 + Math.random() * 0.04;
-    this.src(when, d + 0.02).connect(this.filt("bandpass", 1400 + Math.random() * 5200, 1.2)).connect(this.env(when, amp, 0.002, d)).connect(this.sfx);
   }
   whoosh(when, dur = 2.6) {   // alevlenme
     const s = this.src(when, dur), f = this.filt("lowpass", 200, 0.7), g = this.ctx.createGain();
@@ -1572,12 +1666,10 @@ class Sound {
     const wv = Math.min(1, st.wind || 0);
     this.windG.gain.setTargetAtTime(0.5 * wv * wv, now, 0.05);
     this.windBP.frequency.setTargetAtTime(280 + 1100 * wv, now, 0.05);
-    // yanma: ugultu + seyrek citirtilar
-    const fi = Math.min(1, st.crackle);
-    this.roarG.gain.setTargetAtTime(0.42 * fi, now, 0.25); this.rumbleG.gain.setTargetAtTime(0.55 * fi, now, 0.3);
-    this.roarBP.frequency.setTargetAtTime(450 + 500 * Math.random(), now, 0.08);
-    let x = st.crackle * 18 * dt;
-    while (x > 0) { if (Math.random() < x) this.crackle(now + Math.random() * 0.05, 0.05 + 0.16 * Math.random() * fi); x -= 1; }
+    // yanma: alev siddetine gore iki katmanin seviyesi (yalnizca degisince ayarlanir)
+    const fi = Math.min(1, st.fire || 0); let bv = 0.75 * Math.sqrt(fi); let cv = Math.min(1, 0.9 * Math.min(1, st.crackle) + 0.3 * fi);
+    if (Math.abs(bv - this.bedV) > 0.008 || (bv < 0.008 && this.bedV)) { bv < 0.008 && (bv = 0); this.bedV = bv; this.bedG.gain.setTargetAtTime(bv, now, 0.18); }
+    if (Math.abs(cv - this.crkV) > 0.008 || (cv < 0.008 && this.crkV)) { cv < 0.008 && (cv = 0); this.crkV = cv; this.crkG.gain.setTargetAtTime(cv, now, 0.12); }
   }
 }
 
@@ -1603,7 +1695,7 @@ infoBtn.addEventListener("click", e => { e.stopPropagation(); hintOn = !hintOn; 
 const unlock = e => { if (!soundWanted || (e.target.closest && e.target.closest("#menu"))) return; sound.init(); sound.setOn(true); syncSnd(); };
 ["pointerdown", "pointerup", "touchend", "keydown", "click"].forEach(x => addEventListener(x, unlock, true));
 document.getElementById("load").remove();
-if (document.fonts) Promise.all([document.fonts.load(`60px ${SCRIPT}`), document.fonts.load(`bold 60px ${XMAS}`)]).then(() => { letter.ftSize = 0; letter.mask = null; }).catch(() => {});
+if (document.fonts) Promise.all([document.fonts.load(`60px ${SCRIPT}`), document.fonts.load(`900 60px ${LOVEF}`)]).then(() => { letter.ftSize = 0; letter.mask = null; }).catch(() => {});
 
 const cam = {yaw: 0, pitch: INTRO_PITCH, zoom: 1, vy: 0, vp: 0};
 let t = 0, paused = false, dragging = false, lastInput = -1e9, last = performance.now();
@@ -1748,35 +1840,6 @@ function introCamera(dt) {
 }
 
 const textOverlay = R => letter.overlay(R);
-// "Aleyna Seni Seviyorum": gotik yazi, cicekle ayni gul paleti; derinlikten 3D olceklenerek gelir, harf harf dagilir
-const loveEl = document.getElementById("love"), loveLetters = [];
-loveEl.querySelectorAll(".w").forEach(w => {
-  const nodes = [...w.childNodes]; w.textContent = "";
-  for (const n of nodes) {
-    if (n.nodeType === 1) { w.appendChild(n); continue; }
-    for (const ch of n.textContent) {
-      const sp = document.createElement("span"); sp.textContent = ch; if (loveLetters.length % 3 === 1) sp.className = "p";
-      sp.r = [Math.random(), Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1]; w.appendChild(sp); loveLetters.push(sp);
-    }
-  }
-});
-let loveShown = false;
-function updateLove() {
-  const T = tO, on = phase === "open" && T > OPEN.txt0 - 0.1 && T < OPEN.end;
-  if (on !== loveShown) { loveShown = on; loveEl.style.visibility = on ? "visible" : "hidden"; }
-  if (!on) return;
-  const e = smooth((T - OPEN.txt0) / 1.8), bo = 1 + 2.2 * Math.pow(e - 1, 3) + 1.2 * Math.pow(e - 1, 2);
-  const Sc = (0.2 + 0.8 * bo) * (1 + 0.025 * Math.sin(T * 1.6)), ang = 1.1 * (1 - e) + 0.1 * Math.sin(T * 0.9) * e;
-  loveEl.style.transform = `perspective(800px) translateZ(${(-260 * (1 - e)).toFixed(1)}px) rotateX(${(ang * 57.3).toFixed(2)}deg) scale(${Sc.toFixed(3)})`;
-  const N = loveLetters.length;
-  loveLetters.forEach((sp, i) => {
-    const [r, vx, vy, vr] = sp.r, ap = smooth((T - OPEN.txt0 - 0.7 * i / N - 0.2 * r) / 0.6);
-    const s = clamp01((T - OPEN.txt1 - 1.3 * i / N - 0.6 * r) / 2.6), se = s * s;
-    sp.style.opacity = (ap * Math.pow(1 - s, 1.5)).toFixed(3);
-    sp.style.transform = s > 0 ? `translate3d(${(vx * 70 * se).toFixed(1)}px, ${(-(40 + 90 * r) * se).toFixed(1)}px, ${(vy * 120 * se).toFixed(1)}px) rotate(${(vr * 90 * se).toFixed(1)}deg) scale(${(1 - 0.5 * s).toFixed(3)})` : "";
-    sp.style.filter = s > 0.05 ? `blur(${(s * 3).toFixed(2)}px)` : "";
-  });
-}
 let fpsT = 0, fpsN = 0; window.__fps = 0;
 function step(dt, now) {
   const run = paused ? 0 : dt;
@@ -1807,7 +1870,8 @@ function step(dt, now) {
   windV += (Math.min(1, yv / 2.2) - windV) * Math.min(1, dt * 12);
   if (!paused) {
     sound.update({tt: tI + tO, heart: phase === "intro" && letter.heartA > 0.5, theme: phase === "loop" || (phase === "open" && tO > 3.2) ? 2 : 1,
-                  crackle: (letter.burn > 0.001 ? (phase === "intro" ? 0.3 : 1) : 0) + letter.fireLevel, wind: phase === "intro" ? windV : 0}, run);
+                  crackle: phase === "intro" ? (letter.burn > 0.001 ? 0.2 : 0) : phase === "open" && letter.burn > 0.001 ? 1 - smooth((letter.burn - 1.0) / 0.2) : 0,
+                  fire: phase === "open" ? letter.fireLevel : 0, wind: phase === "intro" ? windV : 0}, run);
   }
   let parts = [];
   if (phase === "open" && tO >= OPEN.bloom) {
@@ -1818,7 +1882,6 @@ function step(dt, now) {
     bufA.xf = [0.32 + 0.68 * e, 0, oy, 0.2 * (1 - e)];
   } else if (phase === "loop") { bufA.xf = null; parts = bq.scene(t, bufA, bufB, t >= PERIOD); }
   parts = parts.concat(letter.parts());
-  updateLove();
   renderer.render(parts, cam.yaw, cam.pitch, cam.zoom * zmul, {env: letter.active ? letter : null, overlay: phase === "open" ? textOverlay : null, fire: letter.fire, dt: paused ? 0 : dt});
 }
 function frame(now) {
@@ -1828,7 +1891,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__debug = {bq, renderer, cam, letter, step, openLetter, restartIntro, heartHit, get phase() { return phase; }, get tO() { return tO; }, get tI() { return tI; }};
+window.__debug = {sound, bq, renderer, cam, letter, step, openLetter, restartIntro, heartHit, get phase() { return phase; }, get tO() { return tO; }, get tI() { return tI; }};
 }
 </script>
 </body>
