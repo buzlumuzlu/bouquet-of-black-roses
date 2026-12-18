@@ -57,8 +57,8 @@ body.story canvas{left:50%;width:calc(100vh*9/16);transform:translateX(-50%)}
   mask:linear-gradient(#000 0 0) content-box,radial-gradient(circle at 50% 50%,#0000 4.6px,#000 5px) 50% 50%/14px 14px;
   filter:drop-shadow(0 18px 34px rgba(0,0,0,.7));transition:transform 1s cubic-bezier(.2,.85,.25,1),opacity 1s;transform-style:preserve-3d}
 #stamp .ph{position:relative;border:2px solid #5a1a2e;outline:1px solid rgba(90,26,46,.5);outline-offset:3px;overflow:hidden;background:#12030a}
-#stamp img{display:block;width:100%;height:auto;filter:contrast(1.05) saturate(1.05)}
-#stamp .ph::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(10,1,5,.92),rgba(10,1,5,0) 38%),radial-gradient(circle at 50% 42%,rgba(255,120,160,.12),transparent 60%);pointer-events:none}
+#stamp canvas{position:static;display:block;width:100%;height:auto;aspect-ratio:600/770;background:#070105;cursor:pointer}
+#stamp .ph::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(10,1,5,.85),rgba(10,1,5,0) 24%),radial-gradient(circle at 50% 42%,rgba(255,120,160,.12),transparent 60%);pointer-events:none}
 #stamp p{position:absolute;left:0;right:0;bottom:4%;margin:0;z-index:1;text-align:center;color:#fbe7ee;font:700 clamp(26px,6.4vmin,46px)/1 "Dancing Script","Great Vibes",cursive;text-shadow:0 2px 3px #000,0 0 18px rgba(230,70,120,.7)}
 #stamp p span{color:#e8768f}
 #stamp .pm{position:absolute;top:5%;right:5%;z-index:1;width:clamp(54px,12vmin,82px);aspect-ratio:1;display:grid;place-items:center;border:2px solid rgba(240,200,210,.45);border-radius:50%;color:rgba(240,200,210,.6);font:italic 700 clamp(9px,1.9vmin,13px) Georgia,serif;transform:rotate(-14deg)}
@@ -81,7 +81,7 @@ body.story canvas{left:50%;width:calc(100vh*9/16);transform:translateX(-50%)}
     <button type="button" role="menuitem" data-act="fs"><span>⤢</span><b>Tam ekran</b></button>
   </div>
 </div>
-<div id="stamp" hidden><div class="st"><div class="ph"><img src="img/pul.jpg" alt="Semih ve Aleyna"><i class="pm">✦ 2027 ✦</i><p>Semih <span>&amp;</span> Aleyna</p></div></div></div>
+<div id="stamp" hidden><div class="st"><div class="ph"><canvas id="stampCv" role="img" aria-label="Semih ve Aleyna, ASCII karakterlerle"></canvas><i class="pm">✦ 2027 ✦</i><p>Semih <span>&amp;</span> Aleyna</p></div></div></div>
 <div id="note" hidden><div class="pp"><p id="noteTxt"></p><small>kapatmak için dokun</small></div></div>
 <div id="share" hidden role="dialog" aria-label="Paylaş">
   <p id="shTxt"></p>
@@ -1919,9 +1919,77 @@ const stampEl = document.getElementById("stamp"), stampST = stampEl.querySelecto
 let stampOpen = false, stampTm = 0, stampIdle = 0, stampAt = 0, stampFromXY = null;
 const stampFrom = () => { const [x, y] = stampFromXY || [innerWidth * 0.7, innerHeight * 0.3]; return `translate(${(x - innerWidth / 2).toFixed(0)}px, ${(y - innerHeight / 2).toFixed(0)}px) scale(.08) rotateY(-180deg) rotateZ(12deg)`; };
 const armStampIdle = () => { clearTimeout(stampIdle); stampIdle = setTimeout(closeStamp, 7000); };
+// buyuyen pul: fotograf birebir ASCII karakterlerle cizilir ve canlidir (karakterler toplanir, mum isigi titrer, opucukte kalpler ucusur)
+const stampArt = (() => {
+  const cvs = document.getElementById("stampCv"), g = cvs.getContext("2d");
+  let lum = null, LW = 0, LH = 0, run = false, t0 = 0, cells = null, cols = 0, rows = 0, cwp = 0, chp = 0, dpr = 1, hearts = [];
+  const RAMP = " .:-=+*xoX#%&@", PALS = [[0, 12, 2, 7], [0.25, 90, 14, 38], [0.5, 178, 44, 78], [0.75, 236, 128, 160], [1, 255, 232, 238]];
+  const pal = b => { let k = 0; while (k < PALS.length - 2 && b > PALS[k + 1][0]) k++; const A = PALS[k], B = PALS[k + 1], f = Math.min(1, Math.max(0, (b - A[0]) / (B[0] - A[0]))); return [A[1] + (B[1] - A[1]) * f, A[2] + (B[2] - A[2]) * f, A[3] + (B[3] - A[3]) * f]; };
+  const build = () => {   // fotografin parlaklik haritasi (sayfanin icindeki kucuk kopyadan: her yerde calisir)
+    LW = PUL.naturalWidth; LH = PUL.naturalHeight; const c = document.createElement("canvas"); c.width = LW; c.height = LH;
+    const x = c.getContext("2d", {willReadFrequently: true}); x.drawImage(PUL, 0, 0); const d = x.getImageData(0, 0, LW, LH).data;
+    lum = new Float32Array(LW * LH); let lo = 1, hi = 0;
+    for (let i = 0; i < LW * LH; i++) { const v = (0.45 * d[i * 4] + 0.4 * d[i * 4 + 1] + 0.15 * d[i * 4 + 2]) / 255; lum[i] = v; }
+    // histogram esitleme: karanlik fotograf da karakterlerle net secilsin
+    const srt = Float32Array.from(lum).sort(), N = srt.length, rank = v => { let l = 0, h = N - 1; while (l < h) { const m = (l + h) >> 1; srt[m] < v ? l = m + 1 : h = m; } return l / N; };
+    lo = srt[(N * 0.02) | 0]; hi = srt[(N * 0.995) | 0];
+    for (let i = 0; i < lum.length; i++) { const lin = Math.min(1, Math.max(0, (lum[i] - lo) / (hi - lo))); lum[i] = 0.72 * rank(lum[i]) + 0.28 * lin; }
+    // keskinlestirme: yuz hatlari (burun, dudak, el) karakterlerde belirginlessin
+    const bl = new Float32Array(lum.length);
+    for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) { let s = 0, n = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const xx = x + i, yy = y + j; if (xx >= 0 && yy >= 0 && xx < LW && yy < LH) { s += lum[yy * LW + xx]; n++; } } bl[y * LW + x] = s / n; }
+    for (let i = 0; i < lum.length; i++) lum[i] = Math.min(1, Math.max(0, lum[i] + 0.9 * (lum[i] - bl[i])));
+  };
+  const sample = (u, v) => {   // cift dogrusal ornekleme
+    const x = Math.min(LW - 1.001, Math.max(0, u * LW - 0.5)), y = Math.min(LH - 1.001, Math.max(0, v * LH - 0.5)), x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, i = y0 * LW + x0;
+    return (lum[i] * (1 - fx) + lum[i + 1] * fx) * (1 - fy) + (lum[i + LW] * (1 - fx) + lum[i + LW + 1] * fx) * fy;
+  };
+  const size = () => {
+    const w = cvs.clientWidth || 360, h = w * 770 / 600; dpr = Math.min(2, devicePixelRatio || 1);
+    cvs.width = Math.round(w * dpr); cvs.height = Math.round(h * dpr);
+    cols = Math.max(50, Math.min(90, Math.round(w / 4.8))); cwp = cvs.width / cols; chp = cwp * 1.62; rows = Math.floor(cvs.height / chp);
+    cells = Array.from({length: cols * rows}, () => [Math.random(), (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2]);
+  };
+  const LIPS = [0.5, 0.45];
+  const frame = () => {
+    if (!run) return; requestAnimationFrame(frame);
+    const T = (performance.now() - t0) / 1000;
+    g.fillStyle = "#070105"; g.fillRect(0, 0, cvs.width, cvs.height);
+    g.font = `bold ${(chp * 0.92).toFixed(1)}px Consolas, "DejaVu Sans Mono", Menlo, "Courier New", monospace`; g.textBaseline = "top";
+    // nefes alir gibi opucuge dogru hafif yakinlasma, mum isigi titremesi, opucukte isik nabzi (5 sn'de bir)
+    const zoom = 1.03 + 0.03 * Math.sin(T * 0.7), c5 = T % 5, kiss = Math.max(0, Math.sin(Math.min(1, c5 / 1.2) * Math.PI)) * (c5 < 1.2 ? 1 : 0);
+    const flick = 0.9 + 0.06 * Math.sin(T * 7.3) + 0.04 * Math.sin(T * 13.1 + 1);
+    const buckets = new Map();
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const [r, dx, dy] = cells[y * cols + x], app = Math.min(1, Math.max(0, (T - 0.15 - r * 0.9) / 0.5));
+      if (app <= 0) continue;
+      const u = LIPS[0] + ((x + 0.5) / cols - LIPS[0]) / zoom, v = LIPS[1] + ((y + 0.5) / rows - LIPS[1]) / zoom;
+      const du = u - LIPS[0], dv = (v - LIPS[1]) * 1.3, near = Math.exp(-(du * du + dv * dv) / 0.02);
+      let b = sample(u, v) * flick + 0.18 * kiss * near + 0.04 * Math.sin(T * 2 + x * 0.3 + y * 0.2) * near;
+      b = Math.min(1, Math.max(0, b)) ** 0.85;
+      const ki = Math.round(b * (RAMP.length - 1)); if (!ki) continue;
+      const [cr, cg, cb] = pal(b), q = 1 - app, key = `${cr >> 3},${cg >> 3},${cb >> 3}`;
+      let L = buckets.get(key); if (!L) buckets.set(key, L = {c: `rgba(${cr | 0},${cg | 0},${cb | 0},${(0.35 + 0.65 * app).toFixed(2)})`, a: []});
+      L.a.push(RAMP[ki], (x + dx * 6 * q * q) * cwp, (y + dy * 6 * q * q) * chp);
+    }
+    for (const L of buckets.values()) { g.fillStyle = L.c; const a = L.a; for (let i = 0; i < a.length; i += 3) g.fillText(a[i], a[i + 1], a[i + 2]); }
+    // opucukte kalpler ve kivilcimlar yukari suzulur
+    if (c5 < 0.05 && (!hearts.last || T - hearts.last > 4)) { hearts.last = T; for (let i = 0; i < 9; i++) hearts.push({t: T, a: -Math.PI / 2 + (i - 4) * 0.33, s: 0.6 + Math.random() * 0.7, ch: i % 3 ? "♥" : "*"}); }
+    hearts = hearts.filter(h => T - h.t < 2.6);
+    g.font = `bold ${(chp * 1.25).toFixed(1)}px Georgia, serif`;
+    for (const h of hearts) {
+      const k = (T - h.t) / 2.6, rad = (0.05 + 0.25 * k) * h.s, px = (LIPS[0] + Math.cos(h.a) * rad) * cvs.width, py = (LIPS[1] - 0.02 + Math.sin(h.a) * rad * 0.8 - 0.08 * k) * cvs.height;
+      g.fillStyle = `rgba(255,${110 + 60 * h.s | 0},${150 + 40 * h.s | 0},${(1 - k).toFixed(2)})`; g.fillText(h.ch, px, py);
+    }
+  };
+  return {
+    start() { if (!PUL.complete || !PUL.naturalWidth) return; if (!lum) build(); size(); hearts = []; t0 = performance.now(); if (!run) { run = true; requestAnimationFrame(frame); } },
+    stop() { run = false; },
+  };
+})();
 const openStamp = (x, y) => {
   if (stampOpen) return; clearTimeout(stampTm); stampOpen = true; stampAt = performance.now(); stampFromXY = [x, y];
   stampST.style.transition = "none"; stampST.style.transform = stampFrom(); stampST.style.opacity = "0.3"; stampEl.style.background = "transparent"; stampEl.hidden = false;
+  stampArt.start();
   requestAnimationFrame(() => requestAnimationFrame(() => { stampST.style.transition = ""; stampST.style.transform = "rotateZ(-2deg)"; stampST.style.opacity = "1"; stampEl.style.background = ""; }));
   sound.rustle(); if (sound.ctx && sound.ctx.state === "running") sound.thump(sound.ctx.currentTime + 0.05, 0.6);
   armStampIdle();
@@ -1929,7 +1997,7 @@ const openStamp = (x, y) => {
 const closeStamp = () => {
   if (!stampOpen) return; clearTimeout(stampIdle);
   stampST.style.transform = stampFrom(); stampST.style.opacity = "0"; stampEl.style.background = "transparent"; sound.rustle();
-  stampTm = setTimeout(() => { stampEl.hidden = true; stampOpen = false; }, 950);
+  stampTm = setTimeout(() => { stampEl.hidden = true; stampOpen = false; stampArt.stop(); }, 950);
 };
 stampEl.addEventListener("click", e => { e.stopPropagation(); if (performance.now() - stampAt > 450) closeStamp(); });
 stampEl.addEventListener("pointerdown", e => e.stopPropagation());
@@ -1998,7 +2066,7 @@ const openLetter = () => {
   if (sound.ctx && sound.ctx.state === "running") { const n = sound.ctx.currentTime; sound.thump(n, 1); sound.whoosh(n + 0.4); }
 };
 const restartIntro = () => {
-  if (stampOpen) { stampEl.hidden = true; stampOpen = false; clearTimeout(stampIdle); }
+  if (stampOpen) { stampEl.hidden = true; stampOpen = false; clearTimeout(stampIdle); stampArt.stop(); }
   if (note.isOpen) { noteEl.hidden = true; note.isOpen = false; }
   phase = "intro"; tI = tO = t = 0; letter.reset(); renderer.heat.fill(0); renderer.heatLive = false; idleT = IDLE0; yawBase = 0;
   cam.yaw = 0; cam.pitch = INTRO_PITCH; cam.zoom = 1; cam.vy = cam.vp = 0; updateHint(true);
