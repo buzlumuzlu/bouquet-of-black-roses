@@ -33,6 +33,15 @@ body.idle #hint,body.idle:not(.menu) #ui{opacity:0}
 #menu button:hover,#menu button:focus-visible{background:#22141b;outline:none}
 #menu span{width:22px;text-align:center;color:#d8a0b4}
 @keyframes drop{from{opacity:0;transform:translateY(-8px) scaleY(.85)}to{opacity:1;transform:none}}
+#share{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(92vw,380px);background:rgba(12,7,10,.95);border:1px solid #3a2a33;border-radius:16px;padding:14px 16px;z-index:6;box-shadow:0 10px 30px rgba(0,0,0,.6);text-align:center}
+#share[hidden]{display:none}
+#share p{margin:0 0 10px;color:#cbbcc4;font-size:14.5px}
+#shBar{height:4px;border-radius:2px;background:#22141b;overflow:hidden;margin:0 0 12px}
+#shBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8a3a5a,#d8a0b4)}
+#shBtns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#shBtns button{min-height:42px;padding:0 14px;border:1px solid #3a2a33;border-radius:10px;background:#1a0f15;color:#e2d2da;font:14px Georgia,serif;cursor:pointer;touch-action:manipulation}
+#shBtns button.main{background:#6e2a47;border-color:#8a3a5a;color:#fff}
+body.story canvas{left:50%;width:calc(100vh*9/16);transform:translateX(-50%)}
 #load{position:fixed;inset:0;display:grid;place-items:center;font-style:italic;opacity:.7;pointer-events:none}
 </style>
 </head>
@@ -48,8 +57,14 @@ body.idle #hint,body.idle:not(.menu) #ui{opacity:0}
     <button type="button" role="menuitem" data-act="pause"><span>❚❚</span><b>Durdur</b></button>
     <button type="button" role="menuitem" data-act="reset"><span>↺</span><b>Görünümü sıfırla</b></button>
     <button type="button" role="menuitem" data-act="intro"><span>✉</span><b>Mektuba dön</b></button>
+    <button type="button" role="menuitem" data-act="share"><span>📲</span><b>Paylaş (Instagram hikâyesi)</b></button>
     <button type="button" role="menuitem" data-act="fs"><span>⤢</span><b>Tam ekran</b></button>
   </div>
+</div>
+<div id="share" hidden role="dialog" aria-label="Paylaş">
+  <p id="shTxt"></p>
+  <div id="shBar"><i></i></div>
+  <div id="shBtns"></div>
 </div>
 <script>
 {
@@ -380,7 +395,8 @@ class Bouquet {
 class Renderer {
   constructor(canvas) { this.cv = canvas; this.ctx = canvas.getContext("2d"); this.resize(); }
   resize() {
-    const W = Math.round(visualViewport ? visualViewport.width : innerWidth), H = Math.round(visualViewport ? visualViewport.height : innerHeight);
+    let W = Math.round(visualViewport ? visualViewport.width : innerWidth), H = Math.round(visualViewport ? visualViewport.height : innerHeight);
+    if (this.story && W > H * 0.6) W = Math.round(H * 9 / 16);   // hikaye kaydi: dikey 9:16 kare
     if (W === this.lastW && H === this.lastH) return;
     this.lastW = W; this.lastH = H;
     const fs = Math.max(5, Math.min(12, Math.round(Math.min(W, H) / 112)));
@@ -422,6 +438,33 @@ class Renderer {
     this.gen = (this.gen || 0) + 1;
     this.heat = new Float32Array(n); this.heat2 = new Float32Array(n);   // alev isi alani (kareler arasi kalici)
     this.SG = 170; this.smap = new Float32Array(this.SG * this.SG); this.smap2 = new Float32Array(this.SG * this.SG);
+  }
+  // tam ekran kar yagisi: uc derinlik katmani, kamera donunce paralaksla kayar (3D hissi)
+  snow(S, front) {
+    const {cols, rows, ci, col} = this, n = cols * rows;
+    if (!this.flakes || this.flakes.gen !== this.gen) {
+      const N = Math.round(Math.min(1400, Math.max(160, n / 38))), f = {gen: this.gen, N, x: new Float32Array(N), y: new Float32Array(N), sp: new Float32Array(N), ph: new Float32Array(N), L: new Uint8Array(N)};
+      for (let i = 0; i < N; i++) { f.x[i] = Math.random(); f.y[i] = Math.random(); f.ph[i] = Math.random() * 6.28; const r = Math.random(); f.L[i] = r < 0.55 ? 0 : r < 0.9 ? 1 : 2; f.sp[i] = [0.035, 0.06, 0.1][f.L[i]] * (0.75 + 0.5 * Math.random()); }
+      this.flakes = f;
+    }
+    const f = this.flakes, T = S.t, asp = this.ch / this.cw, a0 = S.a;
+    if (a0 <= 0.01) return;
+    for (let i = 0; i < f.N; i++) {
+      const L = f.L[i]; if ((L === 2) !== front) continue;
+      const par = [0.05, 0.12, 0.25][L];
+      let fx = f.x[i] + 0.012 * Math.sin(T * (0.5 + 0.3 * L) + f.ph[i]) + S.yaw * par / 6.28 + 0.008 * T * (L + 1);
+      let fy = f.y[i] + f.sp[i] * T - S.pitch * par * 0.35;
+      fx -= Math.floor(fx); fy -= Math.floor(fy);
+      const x = (fx * (cols + 4) - 2) | 0, y = (fy * (rows + 4) - 2) | 0;
+      const tw = 0.7 + 0.3 * Math.sin(T * 3 + f.ph[i] * 5), a = a0 * [0.38, 0.62, 0.9][L] * tw, kk = [1, 6, 9][L];
+      const put = (xx, yy, k, m) => {
+        if (xx < 0 || xx >= cols || yy < 0 || yy >= rows) return;
+        const c = yy * cols + xx; if (!front && ci[c]) return; if (front && ci[c] >= k && col[c * 3 + 2] > 120 * a * m) return;
+        ci[c] = k; col[c * 3] = 220 * a * m; col[c * 3 + 1] = 232 * a * m; col[c * 3 + 2] = 255 * a * m;
+      };
+      put(x, y, kk, 1);
+      if (L === 2) { put(x - 1, y, 3, 0.55); put(x + 1, y, 3, 0.55); if (asp < 2.6) { put(x, y - 1, 2, 0.45); put(x, y + 1, 2, 0.45); } }
+    }
   }
   // dunya noktasini ekran (CSS piksel) koordinatina cevirir; 3. deger: birim basina piksel
   project(x, y, z) {
@@ -611,7 +654,9 @@ class Renderer {
       }
       ci[c] = k; col[c * 3] = r; col[c * 3 + 1] = gg; col[c * 3 + 2] = bb;
     }
+    if (extra && extra.snow) this.snow(extra.snow, false);   // arka kar: bos alanlarin tamaminda
     if (extra && extra.overlay) extra.overlay(this);
+    if (extra && extra.snow) this.snow(extra.snow, true);    // on kar: her seyin onunde, seyrek
 
     // karakterleri piksellere yerlestir
     const D = this.img.data, W = this.w; D.set(this.bg);
@@ -1256,7 +1301,7 @@ class Letter {
     if (this.phase === "loop") return out;
     if (this.heartA > 0.01 && !this.burst) out.push(this.heart);
     if (this.fire.live) out.push(this.fire.buf);
-    if (this.phase === "intro" || this.tO < 6) out.push(this.snow);
+
     return out;
   }
   // ---- zarfi isin izleme ile ciz (her hucre icin kamera isini)
@@ -1622,10 +1667,28 @@ function fireBuf(ctx, k) {
 }
 class Sound {
   constructor() { this.ctx = null; this.on = true; this.lastBeat = -1; this.step = 0; this.paused = false; }
+  // iPhone: sessiz (zil) anahtari acikken Web Audio susar. Ses oturumunu "oynatma" yap ve
+  // sessiz bir <audio> dongusu calistir: boylece ses her durumda hoparlorden gelir
+  unmute() {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+    if (!this.tag) {
+      const sr = 8000, n = sr / 2, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+      w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+      const a = this.tag = document.createElement("audio"); a.src = URL.createObjectURL(new Blob([b], {type: "audio/wav"}));
+      a.loop = true; a.setAttribute("playsinline", ""); a.setAttribute("x-webkit-airplay", "deny"); a.preload = "auto";
+    }
+    if (this.tag.paused && !this.paused) { const p = this.tag.play(); if (p && p.catch) p.catch(() => {}); }
+  }
   init() {
-    if (this.ctx) { if (this.ctx.state !== "running" && !this.paused) this.ctx.resume(); return; }
+    this.unmute();
+    if (this.ctx) { if (this.ctx.state !== "running" && !this.paused) this.ctx.resume().catch(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const ctx = this.ctx = new AC(), sr = ctx.sampleRate;
+    // telefon arka plana gidip donunce veya arama/kesinti sonrasi sesi yeniden ac
+    const wake = () => { if (!this.paused && ctx.state !== "running" && document.visibilityState === "visible") ctx.resume().catch(() => {}); };
+    ctx.onstatechange = () => { if (ctx.state === "interrupted") setTimeout(wake, 300); };
+    document.addEventListener("visibilitychange", wake);
     this.master = ctx.createGain(); this.master.gain.value = this.on ? 0.9 : 0; this.master.connect(ctx.destination);
     this.noise = ctx.createBuffer(1, sr * 2, sr); const nd = this.noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     // hafif yanki (katedral havasi)
@@ -1652,7 +1715,7 @@ class Sound {
     if (ctx.state !== "running") ctx.resume();
   }
   setOn(v) { this.on = v; if (this.master) this.master.gain.setTargetAtTime(v ? 0.9 : 0, this.ctx.currentTime, 0.08); }
-  setPaused(p) { this.paused = p; if (this.ctx) (p ? this.ctx.suspend() : this.ctx.resume()).catch(() => {}); }
+  setPaused(p) { this.paused = p; if (this.ctx) (p ? this.ctx.suspend() : this.ctx.resume()).catch(() => {}); if (this.tag) p ? this.tag.pause() : this.unmute(); }
   src(when, dur) { const s = this.ctx.createBufferSource(); s.buffer = this.noise; s.start(when, Math.random() * 1.6, dur); return s; }
   env(when, peak, att, dec) { const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(peak, when + att); g.gain.exponentialRampToValueAtTime(0.0001, when + att + dec); return g; }
   filt(type, f, q = 1) { const b = this.ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; }
@@ -1755,7 +1818,7 @@ const openMenu = v => { menu.hidden = !v; menuBtn.setAttribute("aria-expanded", 
 menuBtn.addEventListener("click", e => { e.stopPropagation(); openMenu(menu.hidden); });
 addEventListener("pointerdown", e => { if (!menu.hidden && !e.target.closest("#ui")) openMenu(false); }, true);
 addEventListener("keydown", e => { if (e.key === "Escape") openMenu(false); });
-let hintOn = true;
+let hintOn = false; document.getElementById("hint").classList.add("off"); infoBtn.setAttribute("aria-pressed", false);   // ipuclari baslangicta kapali
 infoBtn.addEventListener("click", e => { e.stopPropagation(); hintOn = !hintOn; infoBtn.setAttribute("aria-pressed", hintOn); document.getElementById("hint").classList.toggle("off", !hintOn); });
 // tarayicilar sesi ancak ilk dokunustan sonra acar
 const unlock = e => { if (!soundWanted || (e.target.closest && e.target.closest("#menu"))) return; sound.init(); sound.setOn(true); syncSnd(); };
@@ -1766,11 +1829,11 @@ if (document.fonts) Promise.all([document.fonts.load(`60px ${SCRIPT}`), document
 const cam = {yaw: 0, pitch: INTRO_PITCH, zoom: 1, vy: 0, vp: 0};
 let t = 0, paused = false, dragging = false, lastInput = -1e9, last = performance.now();
 // sahne: "intro" (mektup) -> "open" (acilis, alev, cicegin dogusu) -> "loop" (buket dongusu)
-let bqWarm = false, prevYaw = 0, windV = 0;
+let bqWarm = false, prevYaw = 0, windV = 0, snowT = 0, openAt = -1e9;
 let phase = "intro", tI = 0, tO = 0, idleT = IDLE0, yawBase = 0, yawFront = 0, pitchOpen = INTRO_PITCH;
 const pointers = new Map(); let pinch0 = 0, zoom0 = 1;
 const clampPitch = p => Math.min(1.45, Math.max(-0.15, p));
-const locked = () => phase === "open" && tO < OPEN.free && !paused;   // durdurulunca her an serbestce gezilebilir
+const locked = () => phase === "open" && tO < OPEN.free && !paused && lastInput < openAt;   // acilis kamerasi otomatik; fareye dokununca kontrol aninda kullaniciya gecer
 // mektubun ekrana sigacagi yakinlastirma
 const introZoom = () => {
   const {cols, rows, cw, ch} = renderer, asp = ch / cw, K0 = ZOOM * Math.min(rows, cols / asp);
@@ -1785,7 +1848,7 @@ const heartHit = (x, y) => {
 };
 const openLetter = () => {
   if (phase !== "intro") return;
-  phase = "open"; tO = 0; pitchOpen = cam.pitch; yawFront = Math.round(cam.yaw / (2 * Math.PI)) * 2 * Math.PI;
+  phase = "open"; tO = 0; openAt = performance.now(); pitchOpen = cam.pitch; yawFront = Math.round(cam.yaw / (2 * Math.PI)) * 2 * Math.PI;
   cam.vy = cam.vp = 0; lastInput = -1e9; cv.classList.remove("heart"); updateHint(true);
   if (sound.ctx && sound.ctx.state === "running") { const n = sound.ctx.currentTime; sound.thump(n, 1); sound.whoosh(n + 0.4); }
 };
@@ -1808,7 +1871,6 @@ cv.addEventListener("pointermove", e => {
   const [px, py] = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
   lastInput = performance.now(); idleT = 0;
   if (gesture && Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 8) gesture.tap = false;
-  if (locked()) return;   // acilis sirasinda kamera otomatik (durdurunca serbest)
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     cam.zoom = Math.min(3, Math.max(0.4, zoom0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / (pinch0 || 1)));
@@ -1835,7 +1897,7 @@ const up = e => {
   else { lastTapAt = now; tapTimer = setTimeout(togglePause, 320); }
 };
 cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
-addEventListener("wheel", e => { e.preventDefault(); if (locked()) return; cam.zoom = Math.min(3, Math.max(0.4, cam.zoom * Math.exp(-e.deltaY * 0.0012))); lastInput = performance.now(); idleT = 0; }, {passive: false});
+addEventListener("wheel", e => { e.preventDefault(); cam.zoom = Math.min(3, Math.max(0.4, cam.zoom * Math.exp(-e.deltaY * 0.0012))); lastInput = performance.now(); idleT = 0; }, {passive: false});
 
 // alt bilgi: dokunmatik cihazda mobil, fareli cihazda bilgisayar komutlari; sahneye gore degisir
 const hint = document.getElementById("hint");
@@ -1868,9 +1930,79 @@ const resetView = () => {
 const toggleFs = () => {
   try { document.fullscreenElement || document.webkitFullscreenElement ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement); } catch (e) {}
 };
+// ---- paylasim: sahneyi 9:16 dikey video olarak kaydeder (Instagram hikayesi), sonra telefonun paylas menusuyle gonderir
+const shareEl = document.getElementById("share"), shTxt = document.getElementById("shTxt"), shBar = document.querySelector("#shBar i"), shBtns = document.getElementById("shBtns");
+const shPanel = (txt, prog, btns) => {
+  shareEl.hidden = false; shTxt.textContent = txt; shBar.parentNode.style.display = prog == null ? "none" : ""; if (prog != null) shBar.style.width = (prog * 100).toFixed(1) + "%";
+  shBtns.textContent = "";
+  for (const [label, fn, main] of btns) { const b = document.createElement("button"); b.type = "button"; b.textContent = label; if (main) b.className = "main"; b.onclick = e => { e.stopPropagation(); fn(); }; shBtns.appendChild(b); }
+};
+const shClose = () => { shareEl.hidden = true; };
+shareEl.addEventListener("pointerdown", e => e.stopPropagation());
+let rec = null;
+const pickMime = () => {
+  if (!window.MediaRecorder) return null;
+  for (const m of ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"])
+    if (MediaRecorder.isTypeSupported(m)) return m;
+  return null;
+};
+const shareLink = async () => {
+  const url = location.href.split("#")[0];
+  try { if (navigator.share) { await navigator.share({title: "for Aleyna", url}); return; } } catch (e) { if (e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(url); shPanel("Bağlantı kopyalandı. Instagram hikâyesinde bağlantı çıkartmasına yapıştırabilirsin.", null, [["Tamam", shClose, true]]); }
+  catch (e) { shPanel(url, null, [["Tamam", shClose, true]]); }
+};
+const startRec = () => {
+  const mime = pickMime(), sc = document.createElement("canvas");
+  if (!mime || !sc.captureStream) { shPanel("Bu tarayıcı video kaydını desteklemiyor. Bunun yerine bağlantıyı paylaşabilirsin.", null, [["Bağlantıyı paylaş", shareLink, true], ["Kapat", shClose]]); return; }
+  sc.width = 1080; sc.height = 1920;
+  const g = sc.getContext("2d"), stream = sc.captureStream(30);
+  // ses de videoya eklenir
+  sound.init(); let dest = null;
+  if (sound.ctx && sound.ctx.createMediaStreamDestination) { dest = sound.ctx.createMediaStreamDestination(); sound.master.connect(dest); dest.stream.getAudioTracks().forEach(t => stream.addTrack(t)); }
+  const chunks = [], mr = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: 8e6});
+  mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  // ekran gecici olarak dikey (9:16) cerceveye gecer, video bire bir onu kaydeder
+  document.body.classList.add("story"); renderer.story = true; renderer.resize();
+  if (paused) togglePause();
+  const fromIntro = phase === "intro", t0 = performance.now(), D = fromIntro ? 17.5 : 12;
+  if (fromIntro) { restartIntro(); setTimeout(() => { if (rec && phase === "intro") openLetter(); }, 2200); }
+  const finish = () => {
+    if (!rec) return; rec = null;
+    try { mr.stop(); } catch (e) {}
+    if (dest) try { sound.master.disconnect(dest); } catch (e) {}
+    document.body.classList.remove("story"); renderer.story = false; renderer.resize();
+  };
+  mr.onstop = () => {
+    const ext = mime.includes("mp4") ? "mp4" : "webm", type = mime.split(";")[0];
+    const file = new File(chunks, `for-aleyna.${ext}`, {type}), url = URL.createObjectURL(file);
+    const save = () => { const a = document.createElement("a"); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); };
+    const canShare = navigator.canShare && navigator.canShare({files: [file]});
+    const share = async () => {
+      try { await navigator.share({files: [file], title: "for Aleyna"}); shClose(); }
+      catch (e) { if (e.name !== "AbortError") save(); }
+    };
+    shPanel(canShare ? "Video hazır! Paylaş'a dokun, Instagram'ı seç, sonra Hikâye'ye gönder." :
+            "Video hazır! İndir, telefonuna at ve Instagram'da hikâye olarak paylaş." + (ext === "webm" ? " (Bu tarayıcı WebM kaydetti; iPhone/Instagram için Safari veya Chrome'un güncel sürümüyle mp4 kaydı daha uyumludur.)" : ""),
+            null, canShare ? [["Paylaş", share, true], ["İndir", save], ["Kapat", shClose]] : [["İndir", save, true], ["Bağlantıyı paylaş", shareLink], ["Kapat", shClose]]);
+  };
+  rec = {
+    frame() {   // her karede: dikey cerceveyi 1080x1920 videoya yerlestir
+      const cvs = renderer.cv, s = Math.min(sc.width / cvs.width, sc.height / cvs.height), w = cvs.width * s, h = cvs.height * s;
+      g.fillStyle = "#000"; g.fillRect(0, 0, sc.width, sc.height); g.imageSmoothingEnabled = true; g.drawImage(cvs, (sc.width - w) / 2, (sc.height - h) / 2, w, h);
+      const p = Math.min(1, (performance.now() - t0) / 1000 / D);
+      shBar.style.width = (p * 100).toFixed(1) + "%";
+      if (p >= 1) finish();
+    }
+  };
+  mr.start(500);
+  shPanel(fromIntro ? "Hikâye videosu kaydediliyor: mektup açılıyor, yanıyor ve çiçek doğuyor…" : "Hikâye videosu kaydediliyor…", 0, [["Bitir", finish, true]]);
+};
+const shareMenu = () => shPanel("Instagram hikâyesi için 9:16 video hazırlayalım mı? Kayıt yaklaşık 15 saniye sürer; ekran o sırada dikey çerçeveye geçer.", null,
+  [["Videoyu kaydet", startRec, true], ["Bağlantıyı paylaş", shareLink], ["Vazgeç", shClose]]);
 const ACTS = {
   sound: () => { soundWanted = !(soundWanted && sound.ctx); sound.init(); sound.setOn(soundWanted); syncSnd(); },
-  pause: togglePause, reset: resetView, intro: () => restartIntro(), fs: toggleFs,
+  pause: togglePause, reset: resetView, intro: () => restartIntro(), fs: toggleFs, share: () => { if (!rec) shareMenu(); },
 };
 menu.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b) return; e.stopPropagation(); ACTS[b.dataset.act](); if (b.dataset.act !== "sound" && b.dataset.act !== "pause") openMenu(false); });
 const fsItem = () => setItem("fs", "⤢", document.fullscreenElement || document.webkitFullscreenElement ? "Tam ekrandan çık" : "Tam ekran");
@@ -1918,7 +2050,7 @@ function step(dt, now) {
   else if (phase === "open" && tO < OPEN.free) {
     const e = smooth((tO - OPEN.cam0) / (OPEN.cam1 - OPEN.cam0));
     zmul = introZoom() + (1 - introZoom()) * e;
-    if (!paused) {   // durdurulmussa kamera kullanicida; devam edince yumusakca yerine doner
+    if (locked()) {   // kullanici dokunmadikca sinematik acilis kamerasi
       const k = 1 - Math.exp(-dt * 3);
       yawFront += run * 2 * Math.PI / 40 * smooth((tO - 4) / 2);
       cam.yaw += (yawFront - cam.yaw) * k;
@@ -1954,7 +2086,9 @@ function step(dt, now) {
     bufA.xf = [0.32 + 0.68 * e, 0, oy, 0.2 * (1 - e)];
   } else if (phase === "loop") { bufA.xf = null; parts = bq.scene(t, bufA, bufB, t >= PERIOD); }
   parts = parts.concat(letter.parts());
-  renderer.render(parts, cam.yaw, cam.pitch, cam.zoom * zmul, {env: letter.active ? letter : null, overlay: phase === "open" ? textOverlay : null, fire: letter.fire, dt: paused ? 0 : dt});
+  renderer.render(parts, cam.yaw, cam.pitch, cam.zoom * zmul, {env: letter.active ? letter : null, overlay: phase === "open" ? textOverlay : null, fire: letter.fire, dt: paused ? 0 : dt,
+    snow: {t: snowT += run, yaw: cam.yaw, pitch: cam.pitch, a: phase === "intro" ? smooth(tI / 1.5) : 1}});
+  if (rec) rec.frame();
 }
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
