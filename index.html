@@ -1,0 +1,1979 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Siyah gül buketi 3D</title>
+<meta name="claude:search" content="Tarayıcıda gerçek zamanlı çizilen, ASCII karakterlerden oluşan 3D siyah gül ve lilyum buketi. Fareyle sürükleyerek döndürülür, tekerlekle yakınlaştırılır; buket parçacıklardan oluşup açar, yarı saydam kağıda sarılır ve kor gibi parçacıklara dağılıp kesintisiz döngüde yeniden başlar. Karanlık, tam ekran bir ASCII art / generative art sahnesi.">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overscroll-behavior:none;background:#000;touch-action:none;-webkit-text-size-adjust:100%}
+body{color:#a8979f;font:14px/1.4 Georgia,serif;overflow:hidden;position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none;-webkit-touch-callout:none}
+canvas.drag{cursor:grabbing}
+canvas.heart{cursor:pointer}
+#hint{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));font-size:clamp(11px,3.2vw,14px);margin:0;text-align:center;font-style:italic;opacity:.6;transition:opacity 1.2s;pointer-events:none;padding:0 12px}
+#hint.off{opacity:0!important}
+body.idle #hint,body.idle:not(.menu) #ui{opacity:0}
+#ui{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));display:flex;gap:8px;z-index:5;transition:opacity 1.2s}
+#ui>button{width:44px;height:44px;border:1px solid #3a2a33;border-radius:50%;background:#0b0709;color:#b9a9b2;font-size:18px;line-height:1;cursor:pointer;opacity:.7;transition:opacity .3s,border-color .3s;padding:0}
+#ui>button:hover,#ui>button:focus-visible,#ui>button[aria-expanded=true]{opacity:1;outline:none;border-color:#8a5a70}
+#ui button{touch-action:manipulation}
+#info{font:italic 700 19px Georgia,serif}
+#info[aria-pressed=false]{opacity:.4}
+#menu{position:absolute;top:52px;right:0;min-width:214px;background:rgba(12,7,10,.96);border:1px solid #3a2a33;border-radius:14px;padding:6px;display:flex;flex-direction:column;gap:2px;transform-origin:top right;animation:drop .2s ease-out;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+#menu[hidden]{display:none}
+#menu b{font-weight:400}
+#menu button{display:flex;gap:12px;align-items:center;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:9px;background:none;color:#cbbcc4;font:15px Georgia,serif;text-align:left;cursor:pointer}
+#menu button:hover,#menu button:focus-visible{background:#22141b;outline:none}
+#menu span{width:22px;text-align:center;color:#d8a0b4}
+@keyframes drop{from{opacity:0;transform:translateY(-8px) scaleY(.85)}to{opacity:1;transform:none}}
+#share{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(92vw,380px);background:rgba(12,7,10,.95);border:1px solid #3a2a33;border-radius:16px;padding:14px 16px;z-index:6;box-shadow:0 10px 30px rgba(0,0,0,.6);text-align:center}
+#share[hidden]{display:none}
+#share p{margin:0 0 10px;color:#cbbcc4;font-size:14.5px}
+#shBar{height:4px;border-radius:2px;background:#22141b;overflow:hidden;margin:0 0 12px}
+#shBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8a3a5a,#d8a0b4)}
+#shBtns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#shBtns button{min-height:42px;padding:0 14px;border:1px solid #3a2a33;border-radius:10px;background:#1a0f15;color:#e2d2da;font:14px Georgia,serif;cursor:pointer;touch-action:manipulation}
+#shBtns button.main{background:#6e2a47;border-color:#8a3a5a;color:#fff}
+body.story canvas{left:50%;width:calc(100vh*9/16);transform:translateX(-50%)}
+#note{position:fixed;inset:0;display:grid;place-items:center;z-index:4;perspective:1000px;cursor:pointer;touch-action:manipulation}
+#note[hidden]{display:none}
+#note .pp{position:relative;width:min(86vw,430px);min-height:min(68vh,540px);padding:clamp(24px,6vw,40px) clamp(22px,6vw,36px) 46px;border-radius:5px;
+  background:linear-gradient(165deg,rgba(248,232,218,.17),rgba(190,150,150,.08) 60%,rgba(120,60,60,.12));border:1px solid rgba(240,210,200,.28);
+  box-shadow:0 18px 50px rgba(0,0,0,.55),inset 0 0 26px rgba(90,30,20,.45),inset 0 0 3px rgba(255,170,90,.4);-webkit-backdrop-filter:blur(1.5px);backdrop-filter:blur(1.5px);
+  transition:transform .95s cubic-bezier(.2,.85,.25,1),opacity .95s;transform-style:preserve-3d}
+#note small{position:absolute;left:0;right:0;bottom:14px;text-align:center;font:italic 12px Georgia,serif;color:#bfa9b3;opacity:.7}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-style:italic;opacity:.7;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Fareyle döndürülebilen 3D siyah gül ve lilyum buketi"></canvas>
+<p id="load">buket hazırlanıyor…</p>
+<p id="hint"></p>
+<div id="ui">
+  <button id="info" type="button" aria-label="İpuçlarını göster / gizle" aria-pressed="true">i</button>
+  <button id="menuBtn" type="button" aria-label="Menü" aria-expanded="false" aria-controls="menu">☰</button>
+  <div id="menu" role="menu" hidden>
+    <button type="button" role="menuitem" data-act="sound"><span>🔇</span><b>Sesi aç</b></button>
+    <button type="button" role="menuitem" data-act="pause"><span>❚❚</span><b>Durdur</b></button>
+    <button type="button" role="menuitem" data-act="reset"><span>↺</span><b>Görünümü sıfırla</b></button>
+    <button type="button" role="menuitem" data-act="intro"><span>✉</span><b>Mektuba dön</b></button>
+    <button type="button" role="menuitem" data-act="share"><span>📲</span><b>Paylaş (Instagram hikâyesi)</b></button>
+    <button type="button" role="menuitem" data-act="fs"><span>⤢</span><b>Tam ekran</b></button>
+  </div>
+</div>
+
+<div id="note" hidden><div class="pp"><small>kapatmak için dokun</small></div></div>
+<div id="share" hidden role="dialog" aria-label="Paylaş">
+  <p id="shTxt"></p>
+  <div id="shBar"><i></i></div>
+  <div id="shBtns"></div>
+</div>
+<script>
+{
+// ---------------------------------------------------------------- ayarlar
+const CHARS = " .:-=+*xoX#%&@";
+const CELL_FILL = 0.18, EXPOSURE = 1.75, SHADOW = 0.55, PAPER_ALPHA = 0.28;
+const RING1 = 6, RING2 = 11, ROSE_SIZE = 0.58, LILY_SIZE = 0.62;
+const LILIES = {"1,1": 2, "1,4": 1, "2,0": 1, "2,4": 2, "2,7": 1};   // 1 siyah, 2 pembe
+const ZOOM = 0.27, PITCH0 = 0.62, YAW0 = 0.6;
+const PERIOD = 15, FIRST_BUD = 2.4, SPREAD = 2.4, T_HOLD_END = 11.5, LIFE_IN = 1.6, LIFE_OUT = 2.2;
+const LEVELS = 48, XF0 = [1, 0, 0, 0];
+
+const PAL = [
+  [[0,4,2,4],[.25,26,16,21],[.45,55,34,44],[.65,95,64,78],[.82,132,104,116],[1,196,186,192]],      // 0 gul
+  [[0,4,2,5],[.25,22,12,27],[.45,46,26,56],[.65,80,52,94],[.82,126,100,140],[1,186,176,198]],      // 1 siyah lilyum
+  [[0,6,2,4],[.25,42,16,27],[.45,88,38,58],[.65,142,72,98],[.82,190,120,146],[1,232,196,210]],     // 2 pembe lilyum
+  [[0,6,6,7],[.3,40,38,43],[.55,92,89,96],[.8,160,156,165],[1,222,218,226]],                      // 3 kagit
+  [[0,2,4,3],[.4,14,24,18],[.7,34,52,40],[1,100,122,106]],                                        // 4 sap
+  [[0,8,1,3],[.25,60,4,12],[.45,125,8,24],[.65,185,20,38],[.82,235,70,85],[1,255,205,210]],       // 5 kor
+  [[0,6,0,2],[.3,70,2,12],[.6,165,8,28],[.82,230,32,50],[.94,255,90,100],[1,255,180,180]],          // 6 kalp
+  [[0,0,0,0],[.18,70,4,2],[.38,165,22,4],[.58,238,86,10],[.78,255,170,46],[1,255,244,200]],        // 7 alev
+];
+// 256 basamakli renk tablolari
+const LUT = PAL.map(p => {
+  const t = new Uint8Array(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const g = i / 255; let k = 0;
+    while (k < p.length - 2 && g > p[k + 1][0]) k++;
+    const a = p[k], b = p[k + 1], f = Math.min(1, Math.max(0, (g - a[0]) / (b[0] - a[0])));
+    for (let c = 0; c < 3; c++) t[i * 3 + c] = Math.round(a[c + 1] + (b[c + 1] - a[c + 1]) * f);
+  }
+  return t;
+});
+
+// ---------------------------------------------------------------- yardimcilar
+const smooth = x => (x = x < 0 ? 0 : x > 1 ? 1 : x, x * x * (3 - 2 * x));
+const organic = x => 1 - Math.pow(1 - smooth(x), 2.2);
+function makeRng(seed) {
+  let s = seed >>> 0;
+  const r = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  r.normal = (m = 0, sd = 1) => m + sd * Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
+  r.uniform = (a, b) => a + (b - a) * r();
+  return r;
+}
+// izgara yuzeyi icin normaller (np.gradient + capraz carpim)
+function gridNormals(P, nA, nB, swap, N, off) {
+  for (let a = 0; a < nA; a++) for (let b = 0; b < nB; b++) {
+    const i = a * nB + b;
+    const a0 = a > 0 ? a - 1 : a, a1 = a < nA - 1 ? a + 1 : a, b0 = b > 0 ? b - 1 : b, b1 = b < nB - 1 ? b + 1 : b;
+    const ia0 = (a0 * nB + b) * 3, ia1 = (a1 * nB + b) * 3, ib0 = (a * nB + b0) * 3, ib1 = (a * nB + b1) * 3;
+    let ax = P[ia1] - P[ia0], ay = P[ia1 + 1] - P[ia0 + 1], az = P[ia1 + 2] - P[ia0 + 2];
+    let bx = P[ib1] - P[ib0], by = P[ib1 + 1] - P[ib0 + 1], bz = P[ib1 + 2] - P[ib0 + 2];
+    if (swap) { [ax, bx] = [bx, ax]; [ay, by] = [by, ay]; [az, bz] = [bz, az]; }
+    let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    const l = Math.hypot(nx, ny, nz) + 1e-9, o = (off + i) * 3;
+    N[o] = nx / l; N[o + 1] = ny / l; N[o + 2] = nz / l;
+  }
+}
+
+// ---------------------------------------------------------------- gul
+class Rose {
+  constructor(nx = 16, nt = 720) {
+    this.nx = nx; this.nt = nt; this.n = nx * nt;
+    const n = this.n;
+    this.X = new Float32Array(n); this.T = new Float32Array(n); this.wave = new Float32Array(n);
+    this.shape = new Float32Array(n); this.edge = new Float32Array(n); this.inner = new Float32Array(n);
+    this.bo = new Float32Array(n); this.tone = new Float32Array(n);
+    const T0 = 4 * Math.PI, T1 = 24 * Math.PI;
+    for (let it = 0; it < nt; it++) for (let ix = 0; ix < nx; ix++) {
+      const i = it * nx + ix, T = T0 + (T1 - T0) * it / (nt - 1), X = ix / (nx - 1);
+      const m = ((3.6 * T) % (2 * Math.PI)) / Math.PI, pid = Math.floor(3.6 * T / (2 * Math.PI));
+      this.X[i] = X; this.T[i] = T; this.wave[i] = Math.sin(15 * T) / 150;
+      this.shape[i] = 1 - Math.pow(1 - m, 4) / 2; this.edge[i] = Math.pow(Math.abs(1 - m), 4);
+      this.inner[i] = (T - T0) / (T1 - T0); this.bo[i] = Math.exp(-T / (8 * Math.PI));
+      this.tone[i] = 0.88 + 0.24 * ((pid * 0.618) % 1);
+    }
+  }
+  build(b) {
+    const n = this.n, P = new Float32Array(n * 3), N = new Float32Array(n * 3), ao = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const X = this.X[i], T = this.T[i];
+      const lag = smooth(b * 1.35 - 0.35 * this.inner[i]);
+      const p = Math.PI / 2 * this.bo[i] * (0.20 + 0.70 * lag), sp = Math.sin(p), cp = Math.cos(p);
+      const u = this.shape[i] + this.wave[i] * (0.3 + 0.7 * b);
+      const y = (1.6 + 0.4 * b) * (X * X - X) ** 2 * sp;
+      const r = u * (X * sp + y * cp);
+      P[i * 3] = r * Math.cos(T); P[i * 3 + 1] = r * Math.sin(T); P[i * 3 + 2] = u * (X * cp - y * sp);
+      let a = (0.30 + 0.70 * X ** 0.8) * (1 - 0.70 * this.inner[i] ** 1.2);
+      a *= 1 - 0.75 * this.edge[i] * (X < 0.97 ? 1 : 0);
+      ao[i] = a * (X > 0.94 ? 1.15 : 1) * this.tone[i];
+    }
+    gridNormals(P, this.nt, this.nx, true, N, 0);
+    return {P, N, ao};
+  }
+}
+
+// ---------------------------------------------------------------- lilyum
+class Lily {
+  constructor(ns = 64, nw = 14) {
+    this.ns = ns; this.nw = nw;
+    const r = makeRng(3);
+    this.spots = new Float32Array(ns * nw);
+    for (let a = 0; a < ns; a++) for (let b = 0; b < nw; b++) {
+      const S = a / (ns - 1), W = -1 + 2 * b / (nw - 1);
+      this.spots[a * nw + b] = (r() < 0.07 && S > 0.12 && S < 0.55 && Math.abs(W) < 0.7) ? 1 : 0;
+    }
+    this.petal = ns * nw; this.n = 6 * this.petal + 7 * (40 + 25);
+  }
+  build(b) {
+    const {ns, nw} = this, n = this.n, P = new Float32Array(n * 3), N = new Float32Array(n * 3), ao = new Float32Array(n);
+    const ds = 1 / (ns - 1), r = new Float32Array(ns), z = new Float32Array(ns), th = new Float32Array(ns);
+    for (let k = 0; k < 6; k++) {
+      const outer = k % 2 === 0, phi = k * Math.PI / 3;
+      const bk = smooth(b * 1.25 - (outer ? 0 : 0.25));
+      const th0 = 0.10 + 0.45 * bk, curl = 0.15 + (outer ? 1.60 : 1.45) * bk, L = outer ? 1 : 0.95;
+      for (let a = 0; a < ns; a++) th[a] = th0 + curl * (a * ds) ** 2;
+      r[0] = 0.035; z[0] = 0;
+      for (let a = 1; a < ns; a++) { r[a] = r[a - 1] + Math.sin(th[a - 1]) * ds * L; z[a] = z[a - 1] + Math.cos(th[a - 1]) * ds * L; }
+      const wmax = outer ? 0.30 : 0.25, off = k * this.petal;
+      const Pk = new Float32Array(this.petal * 3);
+      for (let a = 0; a < ns; a++) for (let w = 0; w < nw; w++) {
+        const S = a * ds, W = -1 + 2 * w / (nw - 1), i = a * nw + w;
+        const width = wmax * 2.6 * S ** 0.55 * (1 - S) ** 0.9;
+        const span = Math.min(width / (r[a] + 0.02), Math.PI / 3 * 1.05);
+        const ang = phi + W * span;
+        const fold = 0.10 * width * Math.abs(W) * (0.3 + 0.7 * bk);
+        const ruff = 0.012 * Math.sin(W * 7 + S * 18) * S * bk;
+        const rr = r[a] - fold * Math.cos(th[a]) + ruff, zz = z[a] + fold * Math.sin(th[a]) + ruff;
+        Pk[i * 3] = rr * Math.cos(ang); Pk[i * 3 + 1] = rr * Math.sin(ang); Pk[i * 3 + 2] = zz;
+        ao[off + i] = (0.30 + 0.70 * S ** 0.6) * (1 - 0.25 * Math.abs(W) ** 4) * (1 - 0.55 * this.spots[i]) * (outer ? 1 : 0.92);
+      }
+      P.set(Pk, off * 3);
+      gridNormals(Pk, ns, nw, false, N, off);
+    }
+    // ercikler ve disicik
+    let o = 6 * this.petal;
+    for (let k = 0; k < 7; k++) {
+      let phi = 0, el = 0, L = 0.66;
+      if (k < 6) { phi = k * Math.PI / 3 + Math.PI / 6; el = 0.10 + 0.32 * smooth(b * 1.3 - 0.3); L = 0.72; }
+      const dx = Math.sin(el) * Math.cos(phi), dy = Math.sin(el) * Math.sin(phi), dz = Math.cos(el);
+      const put = (x, y, zz, a) => { P[o * 3] = x; P[o * 3 + 1] = y; P[o * 3 + 2] = zz; N[o * 3] = .3; N[o * 3 + 1] = .3; N[o * 3 + 2] = .9; ao[o] = a; o++; };
+      for (let j = 0; j < 40; j++) { const t = j / 39 * L; put(t * dx, t * dy, t * dz + 0.02, 0.55); }
+      const tx = L * dx, ty = L * dy, tz = L * dz + 0.02;
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) put(tx + 0.03 * (-1 + i / 2), ty + 0.03 * (-1 + j / 2), tz, 1.1);
+    }
+    return {P, N, ao};
+  }
+}
+
+// ---------------------------------------------------------------- kagit, kurdele, saplar
+function buildWrap() {
+  const parts = [];
+  const nth = 300, nv = 56;
+  for (const [layer, off, rs, lift] of [[0, 0, 1, 0], [1, 0.33, 0.93, 0.10]]) {
+    const n = nth * nv, P = new Float32Array(n * 3), N = new Float32Array(n * 3), ao = new Float32Array(n), h = new Float32Array(n);
+    for (let a = 0; a < nv; a++) for (let b = 0; b < nth; b++) {
+      const V = a / (nv - 1), T = 2 * Math.PI * b / nth + off, i = a * nth + b;
+      let r = (0.16 + 1.25 * V ** 1.5) * rs;
+      r *= 1 + 0.10 * V * Math.sin(9 * T + 0.3) + 0.035 * V * Math.sin(23 * T + 1.1);
+      let z = -1.55 + 1.40 * V + lift * V ** 3;
+      z += (0.13 * Math.sin(5 * T + layer) + 0.05 * Math.sin(13 * T)) * V ** 5;
+      P[i * 3] = r * Math.cos(T); P[i * 3 + 1] = r * Math.sin(T); P[i * 3 + 2] = z;
+      ao[i] = (0.55 + 0.45 * V) * (V > 0.96 ? 1.25 : 1); h[i] = V;
+    }
+    gridNormals(P, nv, nth, false, N, 0);
+    parts.push({P, N, ao, mat: 3, h});
+  }
+  { // kurdele
+    const n = 8 * nth, P = new Float32Array(n * 3), N = new Float32Array(n * 3);
+    for (let a = 0; a < 8; a++) for (let b = 0; b < nth; b++) {
+      const i = a * nth + b, T = 2 * Math.PI * b / nth, zb = -1.22 + 0.07 * (-1 + 2 * a / 7);
+      const rb = 0.16 + 1.25 * ((zb + 1.55) / 1.40) ** 1.5 + 0.025;
+      P[i * 3] = rb * Math.cos(T); P[i * 3 + 1] = rb * Math.sin(T); P[i * 3 + 2] = zb;
+      N[i * 3] = Math.cos(T); N[i * 3 + 1] = Math.sin(T);
+    }
+    parts.push({P, N, ao: new Float32Array(n).fill(0.9), mat: 0, h: new Float32Array(n).fill(0.2)});
+  }
+  const rng = makeRng(5);
+  for (let k = 0; k < 9; k++) { // saplar
+    const x0 = rng.normal(0, .05), y0 = rng.normal(0, .05), dx = rng.normal(0, .12), dy = rng.normal(0, .12);
+    const n = 8 * 30, P = new Float32Array(n * 3), N = new Float32Array(n * 3);
+    for (let a = 0; a < 8; a++) for (let j = 0; j < 30; j++) {
+      const i = a * 30 + j, A = 2 * Math.PI * a / 8, Z = -2.15 + 0.7 * j / 29;
+      P[i * 3] = x0 + dx * (Z + 1.45) + 0.024 * Math.cos(A); P[i * 3 + 1] = y0 + dy * (Z + 1.45) + 0.024 * Math.sin(A); P[i * 3 + 2] = Z;
+      N[i * 3] = Math.cos(A); N[i * 3 + 1] = Math.sin(A);
+    }
+    parts.push({P, N, ao: new Float32Array(n).fill(0.8), mat: 4, h: new Float32Array(n)});
+  }
+  const n = parts.reduce((s, p) => s + p.ao.length, 0);
+  const W = {n, P: new Float32Array(n * 3), N: new Float32Array(n * 3), ao: new Float32Array(n), mat: new Int8Array(n), h: new Float32Array(n)};
+  let o = 0;
+  for (const p of parts) { W.P.set(p.P, o * 3); W.N.set(p.N, o * 3); W.ao.set(p.ao, o); W.mat.fill(p.mat, o, o + p.ao.length); W.h.set(p.h, o); o += p.ao.length; }
+  return W;
+}
+
+function frameFromZ(nx, ny, nz, spin) {
+  let l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+  let ex = -nz, ey = 0, ez = nx;             // n x (0,1,0)
+  if (Math.hypot(ex, ey, ez) < 1e-3) { ex = 0; ey = nz; ez = -ny; }
+  l = Math.hypot(ex, ey, ez); ex /= l; ey /= l; ez /= l;
+  const fx = ny * ez - nz * ey, fy = nz * ex - nx * ez, fz = nx * ey - ny * ex;   // n x e1
+  const c = Math.cos(spin), s = Math.sin(spin);
+  return [c * ex + s * fx, c * ey + s * fy, c * ez + s * fz, -s * ex + c * fx, -s * ey + c * fy, -s * ez + c * fz, nx, ny, nz];
+}
+
+// ---------------------------------------------------------------- buket
+class Bouquet {
+  constructor(seed = 11) {
+    const rng = makeRng(seed);
+    this.makers = {rose: new Rose(), lily: new Lily()};
+    this.cache = {rose: [], lily: []};
+    const layout = [[0, 0, 0, 0]];
+    for (let j = 0; j < RING1; j++) layout.push([1, j, 34 * Math.PI / 180, j * 2 * Math.PI / RING1]);
+    for (let j = 0; j < RING2; j++) layout.push([2, j, 62 * Math.PI / 180, (j + 0.5) * 2 * Math.PI / RING2]);
+    this.flowers = layout.map(([ring, j, polar, az]) => {
+      const lm = LILIES[ring + "," + j], kind = lm ? "lily" : "rose";
+      polar += rng.normal(0, .03); az += rng.normal(0, .06);
+      const n = [Math.sin(polar) * Math.cos(az), Math.sin(polar) * Math.sin(az), Math.cos(polar)];
+      const k = lm ? 1.03 : 0.95;
+      return {
+        kind, mat: lm || 0, n, spin: rng.uniform(0, 2 * Math.PI),
+        C: [n[0] * k, n[1] * k, n[2] * k - 0.70],
+        S: (lm ? LILY_SIZE : ROSE_SIZE) * rng.uniform(0.92, 1.06) * (1 - 0.15 * polar),
+        delay: FIRST_BUD + SPREAD * polar / (62 * Math.PI / 180) + rng.uniform(0, 0.3) + (lm ? 0.4 : 0),
+        dur: rng.uniform(3.8, 4.6), npts: this.makers[kind].n,
+      };
+    });
+    this.wrap = buildWrap();
+    const nfl = this.flowers.reduce((s, f) => s + f.npts, 0);
+    const n = this.n = nfl + this.wrap.n; this.nfl = nfl;
+    this.mat = new Int8Array(n);
+    let o = 0;
+    for (const f of this.flowers) { this.mat.fill(f.mat, o, o + f.npts); o += f.npts; }
+    this.mat.set(this.wrap.mat, nfl);
+    this.rand = new Float32Array(n); this.vel = new Float32Array(n * 3); this.isP = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      this.rand[i] = rng(); this.isP[i] = rng() < 0.045 ? 1 : 0;
+      this.vel[i * 3] = rng.normal(); this.vel[i * 3 + 1] = rng.normal(); this.vel[i * 3 + 2] = rng.normal();
+    }
+    this.arrive = new Float32Array(n);
+    o = 0;
+    for (const f of this.flowers) { for (let i = 0; i < f.npts; i++) this.arrive[o + i] = f.delay - 0.6 * this.rand[o + i]; o += f.npts; }
+    for (let i = 0; i < this.wrap.n; i++) this.arrive[nfl + i] = LIFE_IN + 0.1 + 3.0 * this.wrap.h[i] + 0.3 * this.rand[nfl + i];
+    // tam acmis hal (dagilma icin)
+    this.full = this.newBuf();
+    this.assemble(this.flowers.map(() => 1), this.full);
+    const sx = .55, sy = .45, sz = .70, sl = Math.hypot(sx, sy, sz);
+    let mn = Infinity, mx = -Infinity; const sv = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const v = (this.full.P[i * 3] * sx + this.full.P[i * 3 + 1] * sy + this.full.P[i * 3 + 2] * sz) / sl; sv[i] = v; if (v < mn) mn = v; if (v > mx) mx = v; }
+    this.release = new Float32Array(n); let rmax = 0;
+    for (let i = 0; i < n; i++) { this.release[i] = (1 - (sv[i] - mn) / (mx - mn + 1e-6)) * 2 + this.rand[i] * 0.5; rmax = Math.max(rmax, this.release[i]); }
+    this.dissolveLen = rmax + LIFE_OUT;
+  }
+  newBuf() { const n = this.n; return {P: new Float32Array(n * 3), N: new Float32Array(n * 3), ao: new Float32Array(n), alpha: new Float32Array(n), part: new Uint8Array(n), mat: this.mat}; }
+  // acilim seviyelerini onceden, karede bir tane hazirla (cicek gelince takilma olmasin)
+  warm() {
+    for (const kind of ["rose", "lily"]) for (let i = 0; i < LEVELS; i++)
+      if (!this.cache[kind][i]) { this.cache[kind][i] = this.makers[kind].build(i / (LEVELS - 1)); return true; }
+    return false;
+  }
+  level(kind, b) {
+    const i = Math.round(Math.min(1, Math.max(0, b)) * (LEVELS - 1));
+    return this.cache[kind][i] || (this.cache[kind][i] = this.makers[kind].build(i / (LEVELS - 1)));
+  }
+  assemble(blooms, buf) {
+    const {P, N, ao} = buf; let o = 0;
+    this.flowers.forEach((f, k) => {
+      const b = Math.min(1, Math.max(0, blooms[k])), L = this.level(f.kind, b);
+      const R = frameFromZ(f.n[0], f.n[1], f.n[2] + 1.2 - 0.6 * b, f.spin);
+      const size = f.S * (0.55 + 0.45 * smooth(b * 1.2)), [cx, cy, cz] = f.C;
+      const lp = L.P, ln = L.N, la = L.ao;
+      for (let i = 0; i < f.npts; i++) {
+        const j = i * 3, x = lp[j] * size, y = lp[j + 1] * size, z = lp[j + 2] * size, q = (o + i) * 3;
+        const qz = R[2] * x + R[5] * y + R[8] * z + cz;
+        P[q] = R[0] * x + R[3] * y + R[6] * z + cx; P[q + 1] = R[1] * x + R[4] * y + R[7] * z + cy; P[q + 2] = qz;
+        N[q] = R[0] * ln[j] + R[3] * ln[j + 1] + R[6] * ln[j + 2];
+        N[q + 1] = R[1] * ln[j] + R[4] * ln[j + 1] + R[7] * ln[j + 2];
+        N[q + 2] = R[2] * ln[j] + R[5] * ln[j + 1] + R[8] * ln[j + 2];
+        ao[o + i] = la[i] * (0.45 + 0.55 * smooth((qz + 0.80) / 1.5));
+      }
+      o += f.npts;
+    });
+    P.set(this.wrap.P, o * 3); N.set(this.wrap.N, o * 3); ao.set(this.wrap.ao, o);
+  }
+  static drift(P, i, a, vel) {
+    const j = i * 3, a13 = Math.pow(a, 1.3);
+    let x = P[j] + vel[j] * .12 * a + P[j] * .30 * a, y = P[j + 1] + vel[j + 1] * .12 * a + P[j + 1] * .30 * a;
+    P[j + 2] += vel[j + 2] * .12 * a + .22 * a13;
+    const c = Math.cos(.55 * a), s = Math.sin(.55 * a);
+    P[j] = c * x - s * y; P[j + 1] = s * x + c * y;
+  }
+  bloomState(t, buf) {
+    this.assemble(this.flowers.map(f => organic((t - f.delay) / f.dur)), buf);
+    const {P, ao, alpha, part} = buf;
+    for (let i = 0; i < this.n; i++) {
+      const a = this.arrive[i] - t, inc = this.isP[i] && a > 0;
+      part[i] = inc ? 1 : 0;
+      if (inc) {
+        alpha[i] = Math.pow(Math.min(1, Math.max(0, 1 - a / LIFE_IN)), 1.2);
+        Bouquet.drift(P, i, a, this.vel);
+        ao[i] *= 1.6 + 1.2 * Math.exp(-a * 1.5);
+      } else alpha[i] = Math.min(1, Math.max(0, -a / 0.35));
+    }
+  }
+  dissolveState(td, buf) {
+    const {P, N, ao, alpha, part} = buf, F = this.full;
+    P.set(F.P); N.set(F.N); ao.set(F.ao);
+    for (let i = 0; i < this.n; i++) {
+      const a = td - this.release[i];
+      if (a <= 0) { alpha[i] = 1; part[i] = 0; continue; }
+      if (this.isP[i]) {
+        part[i] = 1; Bouquet.drift(P, i, a, this.vel);
+        alpha[i] = Math.pow(Math.max(0, 1 - a / LIFE_OUT), 1.2);
+        ao[i] *= 1.6 + 1.2 * Math.exp(-a * 1.5);
+      } else { part[i] = 0; alpha[i] = Math.max(0, 1 - a / 0.35); }
+    }
+  }
+  scene(t, bufA, bufB, allowPrev = true) {
+    const ct = ((t % PERIOD) + PERIOD) % PERIOD, parts = [bufA];
+    if (ct < T_HOLD_END) this.bloomState(ct, bufA); else this.dissolveState(ct - T_HOLD_END, bufA);
+    const prev = ct + PERIOD - T_HOLD_END;
+    if (allowPrev && prev < this.dissolveLen) { this.dissolveState(prev, bufB); parts.push(bufB); }
+    return parts;
+  }
+}
+
+// ---------------------------------------------------------------- ASCII renderer
+class Renderer {
+  constructor(canvas) { this.cv = canvas; this.ctx = canvas.getContext("2d"); this.resize(); }
+  resize() {
+    let W = Math.round(visualViewport ? visualViewport.width : innerWidth), H = Math.round(visualViewport ? visualViewport.height : innerHeight);
+    if (this.story && W > H * 0.6) W = Math.round(H * 9 / 16);   // hikaye kaydi: dikey 9:16 kare
+    if (W === this.lastW && H === this.lastH) return;
+    this.lastW = W; this.lastH = H;
+    const fs = Math.max(5, Math.min(12, Math.round(Math.min(W, H) / 112)));
+    const m = document.createElement("canvas").getContext("2d");
+    const font = `bold ${fs}px Consolas, "DejaVu Sans Mono", Menlo, "Courier New", monospace`;
+    m.font = font;
+    const cw = Math.max(3, Math.round(m.measureText("@").width)), ch = fs + 1;
+    this.cw = cw; this.ch = ch;
+    // izgara tum ekrani kaplar (kenarlarda bosluk kalmaz); tuval CSS ile ekrana yayilir
+    this.cols = Math.ceil(W / cw); this.rows = Math.ceil(H / ch);
+    this.w = this.cols * cw; this.h = this.rows * ch;
+    this.cv.width = this.w; this.cv.height = this.h;
+    // karakter maskeleri
+    const g = document.createElement("canvas"); g.width = cw; g.height = ch;
+    const gc = g.getContext("2d", {willReadFrequently: true});
+    this.glyph = [];
+    for (let k = 0; k < CHARS.length; k++) {
+      gc.fillStyle = "#000"; gc.fillRect(0, 0, cw, ch);
+      gc.fillStyle = "#fff"; gc.font = font; gc.textBaseline = "top"; gc.fillText(CHARS[k], 0, 0);
+      const d = gc.getImageData(0, 0, cw, ch).data, mk = new Uint16Array(cw * ch);
+      for (let p = 0; p < cw * ch; p++) mk[p] = k === 0 ? 0 : Math.round(((1 - CELL_FILL) * d[p * 4] / 255 + CELL_FILL) * 255);
+      this.glyph.push(mk);
+    }
+    // hafif arka plan isigi
+    this.bg = new Uint8ClampedArray(this.w * this.h * 4);
+    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
+      // dairesel hafif isik (dikey ekranda da yuvarlak kalir)
+      const R = Math.max(this.w, this.h) * 0.62;
+      const u = (x - this.w / 2) / R, v = (y - this.h * 0.47) / R;
+      const k = Math.max(0, 1 - (u * u + v * v)) ** 2, o = (y * this.w + x) * 4;
+      this.bg[o] = 11 * k; this.bg[o + 1] = 8 * k; this.bg[o + 2] = 10 * k; this.bg[o + 3] = 255;
+    }
+    this.img = this.ctx.createImageData(this.w, this.h);
+    const n = this.cols * this.rows;
+    const F = () => new Float32Array(n);
+    Object.assign(this, {zb: F(), gr: F(), ag: F(), mg: new Int8Array(n), fg: new Uint8Array(n),
+      pz: F(), pg: F(), pa: F(), rgb: new Uint32Array(n), tmp: [F(), F(), F(), new Int8Array(n), new Uint8Array(n), new Uint32Array(n)],
+      ci: new Uint8Array(n), col: new Float32Array(n * 3)});
+    this.gen = (this.gen || 0) + 1;
+    this.heat = new Float32Array(n); this.heat2 = new Float32Array(n);   // alev isi alani (kareler arasi kalici)
+    this.SG = 170; this.smap = new Float32Array(this.SG * this.SG); this.smap2 = new Float32Array(this.SG * this.SG);
+  }
+  // tam ekran kar yagisi: uc derinlik katmani, kamera donunce paralaksla kayar (3D hissi)
+  snow(S, front) {
+    const {cols, rows, ci, col} = this, n = cols * rows;
+    if (!this.flakes || this.flakes.gen !== this.gen) {
+      const N = Math.round(Math.min(650, Math.max(90, n / 85))), f = {gen: this.gen, N, x: new Float32Array(N), y: new Float32Array(N), sp: new Float32Array(N), ph: new Float32Array(N), L: new Uint8Array(N)};
+      for (let i = 0; i < N; i++) { f.x[i] = Math.random(); f.y[i] = Math.random(); f.ph[i] = Math.random() * 6.28; const r = Math.random(); f.L[i] = r < 0.55 ? 0 : r < 0.9 ? 1 : 2; f.sp[i] = [0.035, 0.06, 0.1][f.L[i]] * (0.75 + 0.5 * Math.random()); }
+      this.flakes = f;
+    }
+    const f = this.flakes, T = S.t, asp = this.ch / this.cw, a0 = S.a;
+    if (a0 <= 0.01) return;
+    for (let i = 0; i < f.N; i++) {
+      const L = f.L[i]; if ((L === 2) !== front) continue;
+      const par = [0.05, 0.12, 0.25][L];
+      let fx = f.x[i] + 0.012 * Math.sin(T * (0.5 + 0.3 * L) + f.ph[i]) + S.yaw * par / 6.28 + 0.008 * T * (L + 1);
+      let fy = f.y[i] + f.sp[i] * T - S.pitch * par * 0.35;
+      fx -= Math.floor(fx); fy -= Math.floor(fy);
+      const x = (fx * (cols + 4) - 2) | 0, y = (fy * (rows + 4) - 2) | 0;
+      const tw = 0.7 + 0.3 * Math.sin(T * 3 + f.ph[i] * 5), a = a0 * [0.3, 0.5, 0.75][L] * tw, kk = [1, 6, 9][L];
+      const put = (xx, yy, k, m) => {
+        if (xx < 0 || xx >= cols || yy < 0 || yy >= rows) return;
+        const c = yy * cols + xx; if (!front && ci[c]) return; if (front && ci[c] >= k && col[c * 3 + 2] > 120 * a * m) return;
+        ci[c] = k; col[c * 3] = 220 * a * m; col[c * 3 + 1] = 232 * a * m; col[c * 3 + 2] = 255 * a * m;
+      };
+      put(x, y, kk, 1);
+      if (L === 2) { put(x - 1, y, 3, 0.55); put(x + 1, y, 3, 0.55); if (asp < 2.6) { put(x, y - 1, 2, 0.45); put(x, y + 1, 2, 0.45); } }
+    }
+  }
+  // dunya noktasini ekran (CSS piksel) koordinatina cevirir; 3. deger: birim basina piksel
+  project(x, y, z) {
+    const {cy, sy, cp, sp, K, asp} = this.cam; z += 0.62;
+    const x1 = cy * x - sy * y, y1 = sy * x + cy * y, z2 = sp * y1 + cp * z, r = this.cv.getBoundingClientRect();
+    const fx = r.width / this.w, fy = r.height / this.h;
+    return [r.left + (this.cols / 2 + x1 * K * asp) * this.cw * fx, r.top + (this.rows / 2 - z2 * K) * this.ch * fy, K * asp * this.cw * fx];
+  }
+  render(parts, yaw, pitch, zoom, extra) {
+    const {cols, rows, cw, ch} = this, n = cols * rows;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    // isik kameraya gore sabit
+    const l0 = -0.55, l1 = -0.35, l2 = 0.75;
+    let ly = cp * l1 + sp * l2; const lz = -sp * l1 + cp * l2;
+    const lx = cy * l0 + sy * ly; ly = -sy * l0 + cy * ly;
+    const ll = Math.hypot(lx, ly, lz), Lx = lx / ll, Ly = ly / ll, Lz = lz / ll;
+    this.light = [Lx, Ly, Lz];
+
+    // golge haritasi (isik yonunden derinlik)
+    const G = this.SG, ext = 1.9, sm = this.smap, sm2 = this.smap2; sm.fill(Infinity);
+    let e1x = Ly, e1y = -Lx, e1z = 0; let el = Math.hypot(e1x, e1y); if (el < 1e-3) { e1x = 1; e1y = 0; el = 1; }
+    e1x /= el; e1y /= el;
+    const e2x = Ly * e1z - Lz * e1y, e2y = Lz * e1x - Lx * e1z, e2z = Lx * e1y - Ly * e1x;
+    const sc = G / (2 * ext);
+    for (const B of parts) {
+      const {P, alpha, part, mat} = B, xf = B.xf || XF0, s = xf[0], ox = xf[1], oy = xf[2], oz = xf[3];
+      for (let i = 0; i < alpha.length; i += 2) {
+        if (alpha[i] <= 0.5 || part[i] || mat[i] === 3) continue;
+        const j = i * 3, x = P[j] * s + ox, y = P[j + 1] * s + oy, z = (P[j + 2] + 0.62) * s - 0.62 + oz;
+        const u = Math.min(G - 1, Math.max(0, ((x * e1x + y * e1y + z * e1z + ext) * sc) | 0));
+        const v = Math.min(G - 1, Math.max(0, ((x * e2x + y * e2y + z * e2z + ext) * sc) | 0));
+        const d = -(x * Lx + y * Ly + z * Lz), c = u * G + v;
+        if (d < sm[c]) sm[c] = d;
+      }
+    }
+    for (let u = 0; u < G; u++) for (let v = 0; v < G; v++) {
+      const c = u * G + v; let m = sm[c];
+      if (u > 0) m = Math.min(m, sm[c - G]); if (u < G - 1) m = Math.min(m, sm[c + G]);
+      if (v > 0) m = Math.min(m, sm[c - 1]); if (v < G - 1) m = Math.min(m, sm[c + 1]);
+      sm2[c] = isFinite(sm[c]) ? 0.5 * (sm[c] + m) : m;
+    }
+
+    // z-buffer: cicek katmani + kagit katmani
+    const {zb, gr, ag, mg, fg, pz, pg, pa} = this;
+    zb.fill(Infinity); pz.fill(Infinity);
+    const asp = ch / cw, K = ZOOM * Math.min(rows, cols / asp) * zoom;   // dar (dikey) ekranlarda genislige sigdir
+    this.cam = {cy, sy, cp, sp, K, asp};
+    if (extra && extra.env) extra.env.raycast(this, cy, sy, cp, sp, K, asp);
+    for (const B of parts) {
+      const {P, N, ao, alpha, part, mat} = B, xf = B.xf || XF0, s = xf[0], ox = xf[1], oy = xf[2], oz = xf[3];
+      const amb = B.amb || 0.22, selfLit = !!B.amb;
+      for (let i = 0; i < alpha.length; i++) {
+        const al = alpha[i]; if (al <= 0.01) continue;
+        const j = i * 3, x = P[j] * s + ox, y = P[j + 1] * s + oy, zw = (P[j + 2] + 0.62) * s - 0.62 + oz, z = zw + 0.62;
+        const x1 = cy * x - sy * y, y1 = sy * x + cy * y;
+        const y2 = cp * y1 - sp * z, z2 = sp * y1 + cp * z;
+        const px = (cols / 2 + x1 * K * asp) | 0, py = (rows / 2 - z2 * K) | 0;
+        if (px < 0 || px >= cols || py < 0 || py >= rows || x1 * K * asp + cols / 2 < 0 || rows / 2 - z2 * K < 0) continue;
+        const c = py * cols + px, isPaper = mat[i] === 3, isPart = part[i];
+        if (isPaper && !isPart) { if (y2 >= pz[c]) continue; }
+        else if (y2 >= zb[c]) continue;
+        let br;
+        if (mat[i] === 7) br = Math.min(1, ao[i]);   // alev kendi isigini verir
+        else {
+          // aydinlatma
+          const nx = N[j], ny = N[j + 1], nz = N[j + 2];
+          const ndl = Math.abs(nx * Lx + ny * Ly + nz * Lz);
+          if (isPaper) {
+            const ny2 = cp * (sy * nx + cy * ny) - sp * nz;
+            br = (0.48 + 0.40 * ndl) * ao[i] * (ny2 < 0 ? 0.55 : 1);
+          } else { const s4 = ndl ** 4, s32 = (s4 * s4) ** 4; br = (amb + (1 - amb) * ndl) * ao[i] + s32 * 0.10 * ao[i]; }
+          // golge
+          const u = Math.min(G - 1, Math.max(0, ((x * e1x + y * e1y + zw * e1z + ext) * sc) | 0));
+          const v = Math.min(G - 1, Math.max(0, ((x * e2x + y * e2y + zw * e2z + ext) * sc) | 0));
+          const occ = -(x * Lx + y * Ly + zw * Lz) - sm2[u * G + v];
+          if (occ > 0.05 && !selfLit) br *= 1 - SHADOW * Math.min(1, (occ - 0.05) / 0.10);
+          br = Math.min(1, br * EXPOSURE);
+        }
+        if (isPaper && !isPart) { pz[c] = y2; pg[c] = br; pa[c] = al; }
+        else { zb[c] = y2; gr[c] = br; ag[c] = al; mg[c] = mat[i]; fg[c] = isPart; }
+      }
+    }
+
+    // delik doldurma (seyrek noktalar arasindan arkasi gorunmesin)
+    const [tz, tg, ta, tm, tf, trgb] = this.tmp, rgb = this.rgb;
+    for (const step of [1, cols, 1]) {
+      tz.set(zb); tg.set(gr); ta.set(ag); tm.set(mg); tf.set(fg); trgb.set(rgb);
+      for (let y = 1; y < rows - 1; y++) for (let x = 1; x < cols - 1; x++) {
+        const c = y * cols + x, a = c - step, b = c + step;
+        const za = tf[a] ? Infinity : tz[a], zbb = tf[b] ? Infinity : tz[b];
+        if (Math.max(za, zbb) < tz[c] - 0.04) {
+          const s = za <= zbb ? a : b;
+          zb[c] = tz[s]; gr[c] = tg[s]; ag[c] = ta[s]; mg[c] = tm[s]; fg[c] = tf[s]; rgb[c] = trgb[s];
+        }
+      }
+    }
+
+    // alev: parcaciklar isi birakir, isi yukari dogru kivrilarak akar ve soguyarak soner
+    // (tek tek nokta yerine butunlesik, gercekci alev dillerini verir)
+    const heat = this.heat, h2 = this.heat2, F = extra && extra.fire;
+    let anyHeat = false;
+    // isi alanini bir adim yukari tasir (60 Hz sabit adim)
+    const heatStep = () => {
+      for (let y = 0; y < rows - 1; y++) {
+        const row = y * cols, sh = Math.sin(y * 0.35 + (this.fireT = (this.fireT || 0) + 0.0007)) * 0.6;
+        for (let x = 0; x < cols; x++) {
+          const xs = x + ((Math.random() * 3 | 0) - 1) + (sh > 0.3 ? 1 : sh < -0.3 ? -1 : 0), xx = xs < 0 ? 0 : xs >= cols ? cols - 1 : xs;
+          const below = heat[row + cols + xx], here = heat[row + x];
+          let v = (below * 0.82 + here * 0.18) * (1 - (0.055 + Math.random() * 0.06)) - 0.004;
+          h2[row + x] = v > 0 ? v : 0;
+        }
+      }
+      for (let x = 0; x < cols; x++) h2[(rows - 1) * cols + x] = heat[(rows - 1) * cols + x] * 0.7;
+      heat.set(h2);
+    };
+    // alev parcaciklari bulunduklari 3D konumdan isi birakir
+    const heatSplat = amt => {
+      const P = F.buf.P, life = F.life, mx = F.max;
+      for (let i = 0; i < F.n; i++) {
+        if (life[i] <= 0) continue;
+        const j = i * 3, x = P[j], y = P[j + 1], z = P[j + 2] + 0.62;
+        const x1 = cy * x - sy * y, y1 = sy * x + cy * y, y2 = cp * y1 - sp * z, z2 = sp * y1 + cp * z;
+        const px = (cols / 2 + x1 * K * asp) | 0, py = (rows / 2 - z2 * K) | 0;
+        if (px < 0 || px >= cols || py < 0 || py >= rows) continue;
+        const c = py * cols + px; if (y2 > zb[c] + 0.12) continue;
+        const h = life[i] / mx[i], v = heat[c] + 0.16 * (0.35 + 0.65 * h) * amt;
+        heat[c] = v > 1.25 ? 1.25 : v;
+      }
+    };
+    const camKey = cy * 7.1 + sy * 3.3 + cp * 5.7 + sp * 1.9 + K * 0.37;
+    if (F && (F.live || this.heatLive) && extra.dt > 0) {
+      // sabit 60 Hz adimlarla ilerler: kare hizi dussede alev ayni hizda yukselir (takilmaz)
+      const dtf = Math.min(3, extra.dt * 60);
+      this.heatAcc = Math.min(3, (this.heatAcc || 0) + extra.dt * 60);
+      for (; this.heatAcc >= 1; this.heatAcc -= 1) heatStep();
+      if (F.live) heatSplat(dtf);
+      for (let i = 0; i < n; i += 7) if (heat[i] > 0.02) { anyHeat = true; break; }
+      if (!anyHeat) for (let i = 0; i < n; i++) if (heat[i] > 0.02) { anyHeat = true; break; }
+      this.heatLive = anyHeat;
+      if (!anyHeat) heat.fill(0);
+    } else if (F && F.live && this.heatLive && extra.dt === 0 && camKey !== this.camKey) {
+      // durdurulmusken kamera dondu/yakinlasti: alevler 3D konumlarindan yeni bakis acisina gore yeniden olusur
+      heat.fill(0);
+      for (let k = 0; k < 16; k++) { heatSplat(1); heatStep(); }
+      heatSplat(1); anyHeat = true;
+    } else if (this.heatLive) anyHeat = true;
+    this.camKey = camKey;
+    const FL = LUT[7];
+
+    // kenar cizgileri, renk, karakter
+    const {ci, col} = this, nch = CHARS.length - 4;
+    const dzAt = (Z, c, x, y) => {
+      const zc = isFinite(Z[c]) ? Z[c] : 99; let d = 0;
+      if (x > 0) d = Math.max(d, (isFinite(Z[c - 1]) ? Z[c - 1] : 99) - zc);
+      if (x < cols - 1) d = Math.max(d, (isFinite(Z[c + 1]) ? Z[c + 1] : 99) - zc);
+      if (y > 0) d = Math.max(d, (isFinite(Z[c - cols]) ? Z[c - cols] : 99) - zc);
+      if (y < rows - 1) d = Math.max(d, (isFinite(Z[c + cols]) ? Z[c + cols] : 99) - zc);
+      return d;
+    };
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const c = y * cols + x, fm = isFinite(zb[c]), pm = isFinite(pz[c]);
+      let r = 0, gg = 0, bb = 0, k = 0;
+      if (fm && mg[c] === 8) {   // mektup yuzeyi: dogrudan renk
+        const v = rgb[c], a = ag[c] * 1.25;
+        r = (v & 255) * a; gg = (v >> 8 & 255) * a; bb = (v >> 16 & 255) * a;
+        k = 1 + Math.round(gr[c] * 12);
+      } else if (fm) {
+        const ol = fg[c] ? 0 : Math.min(1, Math.max(0, (dzAt(zb, c, x, y) - 0.06) / 0.10));
+        const g = Math.min(1, Math.max(0.02, gr[c] * (1 - 0.85 * ol)));
+        const lut = LUT[fg[c] ? (mg[c] === 3 ? 3 : mg[c] === 7 ? 7 : 5) : mg[c]], li = (g * 255) | 0, a = ag[c];
+        r = lut[li * 3] * a; gg = lut[li * 3 + 1] * a; bb = lut[li * 3 + 2] * a;
+        k = 3 + Math.round(g * nch);
+      }
+      if (pm && (!fm || pz[c] < zb[c])) {
+        const ol = Math.min(1, Math.max(0, (dzAt(pz, c, x, y) - 0.05) / 0.10));
+        const g = Math.min(1, Math.max(0.02, pg[c] * (1 - 0.5 * ol)));
+        const lut = LUT[3], li = (g * 255) | 0, a = pa[c];
+        const pr = lut[li * 3] * a, pgc = lut[li * 3 + 1] * a, pb = lut[li * 3 + 2] * a;
+        if (fm) { r = r * (1 - PAPER_ALPHA) + pr * PAPER_ALPHA; gg = gg * (1 - PAPER_ALPHA) + pgc * PAPER_ALPHA; bb = bb * (1 - PAPER_ALPHA) + pb * PAPER_ALPHA; }
+        else { r = pr * .85; gg = pgc * .85; bb = pb * .85; k = 2 + Math.round(g * (nch - 2)); }
+      }
+      if (anyHeat && heat[c] > 0.05) {   // alev ustte, kendi isigiyla
+        const hv = heat[c] > 1 ? 1 : heat[c], li = (Math.min(1, hv * 1.05) * 255) | 0, a = Math.min(1, hv * 2.2);
+        const fr = FL[li * 3] * a, fgc = FL[li * 3 + 1] * a, fb = FL[li * 3 + 2] * a;
+        if (fr > r) r = fr; if (fgc > gg) gg = fgc; if (fb > bb) bb = fb;
+        const kf = 1 + Math.round(hv * 12); if (kf > k) k = kf;
+      }
+      ci[c] = k; col[c * 3] = r; col[c * 3 + 1] = gg; col[c * 3 + 2] = bb;
+    }
+    if (extra && extra.snow) this.snow(extra.snow, false);   // arka kar: bos alanlarin tamaminda
+    if (extra && extra.overlay) extra.overlay(this);
+    if (extra && extra.snow) this.snow(extra.snow, true);    // on kar: her seyin onunde, seyrek
+
+    // karakterleri piksellere yerlestir
+    const D = this.img.data, W = this.w; D.set(this.bg);
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const c = y * cols + x, k = ci[c]; if (!k) continue;
+      const m = this.glyph[k], r = col[c * 3], g = col[c * 3 + 1], b = col[c * 3 + 2];
+      for (let gy = 0; gy < ch; gy++) {
+        let o = ((y * ch + gy) * W + x * cw) * 4, mo = gy * cw;
+        for (let gx = 0; gx < cw; gx++, o += 4) {
+          const mv = m[mo + gx] / 255; if (!mv) continue;
+          const R = r * mv, Gc = g * mv, Bc = b * mv;
+          if (R > D[o]) D[o] = R; if (Gc > D[o + 1]) D[o + 1] = Gc; if (Bc > D[o + 2]) D[o + 2] = Bc;
+        }
+      }
+    }
+    this.ctx.putImageData(this.img, 0, 0);
+  }
+}
+
+// ---------------------------------------------------------------- mektup (giris sahnesi)
+const EW = 2.6, EH = 1.7, EF = 0.58 * EH, EPS = 0.006, DBACK = 0.3;
+const TW = 416, TH = 272, APX = TW / 2, APY = Math.round(0.58 * TH);
+const ET = 0.08, EP = 0.12;   // zarf kalinligi ve kabarikligi
+// kabarik (yastik gibi) yuzey: kenarlarda ince, ortada dolgun
+const RC = 0.2;   // yuvarlak kose yaricapi
+// yuvarlatilmis dikdortgenin icine olan uzaklik (icerde pozitif)
+function rrIn(X, Z, zc) {
+  const qx = Math.abs(X) - (EW / 2 - RC), qz = Math.abs(Z - zc) - (EH / 2 - RC);
+  const ox = qx > 0 ? qx : 0, oz = qz > 0 ? qz : 0;
+  return RC - Math.sqrt(ox * ox + oz * oz) - Math.min(Math.max(qx, qz), 0);
+}
+function puff(X, Z, zc) {
+  const d = rrIn(X, Z, zc); if (d <= 0) return 0;
+  const t = d < 0.8 ? d / 0.8 : 1;
+  return t * t * (3 - 2 * t);   // kenarlarda yumusak donus, ortada yumusak kubbe
+}
+// yuvarlak kenarli dikdortgen yol (tuval)
+function rrect(c, x, y, w, h, r) {
+  c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+const ORN_COLS = [[255, 214, 140], [255, 70, 90], [120, 255, 160], [150, 200, 255], [210, 140, 255]];
+const BEAT = 1.15, INTRO_PITCH = 0.1, IDLE0 = 2.5, SEAL_R = 40;
+// acilis zaman cizelgesi (saniye, kalbe tiklandiktan sonra)
+const OPEN = {swell: 0.5, flap0: 0.35, flap1: 1.9, bloom: 1.0, burn0: 2.6, burn1: 6.2, cam0: 2.4, cam1: 6.0, free: 6.5, end: 13.5};
+const clamp01 = x => x < 0 ? 0 : x > 1 ? 1 : x;
+// kalp atisi: "lub-dub"
+function beatAt(tt) {
+  let ph = (tt % BEAT) / BEAT; if (ph > 0.8) ph -= 1;
+  return Math.exp(-(((ph - 0.03) / 0.055) ** 2)) + 0.6 * Math.exp(-(((ph - 0.22) / 0.06) ** 2));
+}
+function makeNoise(seed) {
+  const rng = makeRng(seed), G = 64, g = new Float32Array(G * G);
+  for (let i = 0; i < G * G; i++) g[i] = rng();
+  const at = (x, y) => g[(((y % G) + G) % G) * G + (((x % G) + G) % G)];
+  const n = (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1);
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  };
+  return (x, y) => n(x, y) * 0.55 + n(x * 2.1 + 17, y * 2.1 + 3) * 0.3 + n(x * 4.3 + 5, y * 4.3 + 11) * 0.15;
+}
+function canvas2d(w = TW, h = TH) { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d", {willReadFrequently: true})]; }
+// bir cizginin s0..s1 uzunluk araligini ciz
+function drawSub(c, ch, s0, s1) {
+  s0 = Math.max(0, s0); s1 = Math.min(ch.len, s1); if (s1 <= s0) return;
+  const {pts, cum} = ch; let started = false; c.beginPath();
+  for (let i = 1; i < pts.length; i++) {
+    if (cum[i] < s0) continue;
+    const a = cum[i - 1], b = cum[i], f0 = clamp01((s0 - a) / (b - a || 1)), f1 = clamp01((s1 - a) / (b - a || 1));
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+    if (!started) { c.moveTo(x0 + (x1 - x0) * f0, y0 + (y1 - y0) * f0); started = true; }
+    c.lineTo(x0 + (x1 - x0) * f1, y0 + (y1 - y0) * f1);
+    if (b >= s1) break;
+  }
+  c.stroke();
+}
+// cyber sigilism: simetrik, dikenli, muhure akan kanallar
+function buildSigils(seed) {
+  const rng = makeRng(seed), half = [];
+  const starts = [[18, 30], [18, 100], [18, 172], [18, 240], [74, 254], [150, 254], [70, 18], [148, 18]];
+  for (const [sx, sy] of starts) {
+    const ang = Math.atan2(sy - APY, sx - APX) + rng.uniform(-0.22, 0.22);
+    const ex = APX + Math.cos(ang) * (SEAL_R - 2), ey = APY + Math.sin(ang) * (SEAL_R - 2);
+    const dx = ex - sx, dy = ey - sy, L = Math.hypot(dx, dy), px = -dy / L, py = dx / L;
+    const b1 = rng.uniform(-0.32, 0.32) * L, b2 = rng.uniform(-0.26, 0.26) * L;
+    const c1 = [sx + dx * 0.3 + px * b1, sy + dy * 0.3 + py * b1], c2 = [sx + dx * 0.7 + px * b2, sy + dy * 0.7 + py * b2];
+    const pts = [];
+    for (let i = 0; i <= 44; i++) {
+      const u = i / 44, v = 1 - u;
+      pts.push([v * v * v * sx + 3 * v * v * u * c1[0] + 3 * v * u * u * c2[0] + u * u * u * ex,
+                v * v * v * sy + 3 * v * v * u * c1[1] + 3 * v * u * u * c2[1] + u * u * u * ey]);
+    }
+    const th = [], br = [];
+    for (let i = 4; i < 38; i += 3 + (rng() * 4 | 0)) {
+      const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], tx = x1 - x0, ty = y1 - y0, tl = Math.hypot(tx, ty) || 1;
+      const side = rng() < 0.5 ? 1 : -1, nx = -ty / tl * side, ny = tx / tl * side, len = rng.uniform(6, 14);
+      th.push([x0 - tx / tl * 2, y0 - ty / tl * 2, x1 + tx / tl * 3, y1 + ty / tl * 3, x0 + nx * len + tx / tl * len * 0.8, y0 + ny * len + ty / tl * len * 0.8]);
+      if (rng() < 0.35) {
+        const bl = rng.uniform(18, 34), s2 = -side;
+        br.push([x0, y0, x0 - ty / tl * s2 * bl * 0.7 - tx / tl * bl * 0.2, y0 + tx / tl * s2 * bl * 0.7 - ty / tl * bl * 0.2,
+                 x0 - ty / tl * s2 * bl * 0.8 + tx / tl * bl * 0.6, y0 + tx / tl * s2 * bl * 0.8 + ty / tl * bl * 0.6]);
+      }
+    }
+    half.push({pts, th, br});
+  }
+  const mir = a => a.map((v, i) => (i % 2 ? v : TW - v)), out = [];
+  for (const h of half) { out.push(h); out.push({pts: h.pts.map(([x, y]) => [TW - x, y]), th: h.th.map(mir), br: h.br.map(mir)}); }
+  for (const ch of out) {
+    ch.cum = [0];
+    for (let i = 1; i < ch.pts.length; i++) ch.cum.push(ch.cum[i - 1] + Math.hypot(ch.pts[i][0] - ch.pts[i - 1][0], ch.pts[i][1] - ch.pts[i - 1][1]));
+    ch.len = ch.cum[ch.cum.length - 1];
+    ch.path = new Path2D(); ch.pts.forEach(([x, y], i) => (i ? ch.path.lineTo(x, y) : ch.path.moveTo(x, y)));
+  }
+  return out;
+}
+function drawHolly(c, x, y, s, rot) {
+  c.save(); c.translate(x, y); c.rotate(rot); c.scale(s, s);
+  for (const a of [-0.55, 0.65, 2.3]) {
+    c.save(); c.rotate(a); c.beginPath(); c.moveTo(0, 0);
+    for (let i = 1; i <= 6; i++) c.lineTo(i * 4.2, (i % 2 ? -1 : -0.4) * (7 - Math.abs(i - 3.2) * 1.2));
+    c.lineTo(27, 0);
+    for (let i = 6; i >= 1; i--) c.lineTo(i * 4.2, (i % 2 ? 1 : 0.4) * (7 - Math.abs(i - 3.2) * 1.2));
+    c.closePath(); c.fillStyle = "#1b3a26"; c.fill(); c.strokeStyle = "#356b46"; c.lineWidth = 1.2; c.stroke();
+    c.beginPath(); c.moveTo(2, 0); c.lineTo(25, 0); c.strokeStyle = "#3f7a52"; c.lineWidth = 1; c.stroke(); c.restore();
+  }
+  for (const [bx, by] of [[0, 0], [6, -3], [1, -7]]) {
+    c.beginPath(); c.arc(bx, by, 3.8, 0, 7); c.fillStyle = "#a3122a"; c.fill();
+    c.beginPath(); c.arc(bx - 1.2, by - 1.2, 1.1, 0, 7); c.fillStyle = "#ff8296"; c.fill();
+  }
+  c.restore();
+}
+function drawBauble(c, x, y0, len, r, hue) {
+  c.strokeStyle = "#6e5a66"; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y0 + len); c.stroke();
+  c.fillStyle = "#b3a6ad"; c.fillRect(x - 3, y0 + len, 6, 4);
+  const cy = y0 + len + 4 + r, g = c.createRadialGradient(x - r * 0.35, cy - r * 0.35, 1, x, cy, r);
+  g.addColorStop(0, hue[0]); g.addColorStop(0.5, hue[1]); g.addColorStop(1, hue[2]);
+  c.beginPath(); c.arc(x, cy, r, 0, 7); c.fillStyle = g; c.fill();
+  c.strokeStyle = "rgba(220,200,210,0.35)"; c.lineWidth = 1; c.beginPath(); c.ellipse(x, cy, r, r * 0.3, 0, 0, 7); c.stroke();
+}
+function drawFlake(c, x, y, r, a) {
+  c.strokeStyle = `rgba(215,200,212,${a})`; c.lineWidth = 1.2; c.beginPath();
+  for (let k = 0; k < 6; k++) {
+    const q = k * Math.PI / 3, ux = Math.cos(q), uy = Math.sin(q);
+    c.moveTo(x, y); c.lineTo(x + ux * r, y + uy * r);
+    const bx = x + ux * r * 0.55, by = y + uy * r * 0.55;
+    for (const s of [-1, 1]) { const q2 = q + s * 0.7; c.moveTo(bx, by); c.lineTo(bx + Math.cos(q2) * r * 0.35, by + Math.sin(q2) * r * 0.35); }
+  }
+  c.stroke();
+}
+function drawCorner(c, x, y, sx, sy) {
+  c.save(); c.translate(x, y); c.scale(sx, sy); c.strokeStyle = "#8a7280"; c.lineWidth = 2;
+  c.beginPath(); c.arc(40, 40, 22, Math.PI, Math.PI * 1.5); c.moveTo(18, 58); c.quadraticCurveTo(14, 72, 22, 84); c.moveTo(58, 18); c.quadraticCurveTo(72, 14, 84, 22);
+  c.moveTo(25, 25); c.lineTo(32, 32); c.stroke();
+  c.fillStyle = "#a08a96"; c.beginPath(); c.moveTo(25, 19); c.lineTo(31, 25); c.lineTo(25, 31); c.lineTo(19, 25); c.closePath(); c.fill();
+  c.restore();
+}
+function drawSkull(c, x, y, s) {
+  c.save(); c.translate(x, y); c.scale(s, s);
+  c.fillStyle = "#dcd2d5"; c.beginPath(); c.ellipse(0, -4, 15, 14, 0, 0, 7); c.fill(); c.fillRect(-9, 4, 18, 10);
+  c.fillStyle = "#120609";
+  c.beginPath(); c.ellipse(-6, -2, 4.6, 5, 0, 0, 7); c.fill(); c.beginPath(); c.ellipse(6, -2, 4.6, 5, 0, 0, 7); c.fill();
+  c.beginPath(); c.moveTo(0, 3); c.lineTo(-2.4, 7.5); c.lineTo(2.4, 7.5); c.closePath(); c.fill();
+  c.strokeStyle = "#120609"; c.lineWidth = 1.2; c.beginPath(); for (let k = -6; k <= 6; k += 3) { c.moveTo(k, 9); c.lineTo(k, 14); } c.stroke();
+  c.fillStyle = "#ff3048"; c.beginPath(); c.arc(-6, -1.5, 1.4, 0, 7); c.arc(6, -1.5, 1.4, 0, 7); c.fill();
+  // noel baba sapkasi
+  c.fillStyle = "#a3102a"; c.beginPath(); c.moveTo(-15, -11); c.quadraticCurveTo(-4, -36, 18, -31); c.quadraticCurveTo(10, -24, 13, -11); c.closePath(); c.fill();
+  c.fillStyle = "#efe8ea"; c.fillRect(-17, -15, 33, 6); c.beginPath(); c.arc(19, -31, 4.2, 0, 7); c.fill();
+  c.restore();
+}
+function drawCane(c, x, y, s, rot) {
+  c.save(); c.translate(x, y); c.rotate(rot); c.scale(s, s); c.lineCap = "round";
+  c.beginPath(); c.moveTo(0, 30); c.lineTo(0, 0); c.arc(7, 0, 7, Math.PI, 0); c.lineTo(14, 6);
+  c.strokeStyle = "#f2eaec"; c.lineWidth = 5.5; c.stroke();
+  c.setLineDash([4, 4]); c.strokeStyle = "#c4102c"; c.stroke(); c.setLineDash([]);
+  c.restore();
+}
+function drawWrapped(c, x, y, s, col) {
+  c.save(); c.translate(x, y); c.scale(s, s);
+  c.fillStyle = "#e8dde0"; c.beginPath(); c.moveTo(-8, 0); c.lineTo(-15, -6); c.lineTo(-15, 6); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(8, 0); c.lineTo(15, -6); c.lineTo(15, 6); c.closePath(); c.fill();
+  c.fillStyle = col; c.beginPath(); c.ellipse(0, 0, 9, 6.5, 0, 0, 7); c.fill();
+  c.strokeStyle = "#f2eaec"; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-4, -6); c.lineTo(-1, 6); c.moveTo(2, -6); c.lineTo(5, 6); c.stroke();
+  c.restore();
+}
+function gothicBg(c, a) {
+  const g = c.createRadialGradient(APX, TH * 0.55, 20, APX, TH * 0.55, TW * 0.72);
+  g.addColorStop(0, "#2d1a22"); g.addColorStop(1, "#110a0e"); c.fillStyle = g; c.fillRect(0, 0, TW, TH);
+  c.strokeStyle = `rgba(80,52,66,${a})`; c.lineWidth = 1; c.beginPath();
+  for (let k = -TH; k < TW; k += 22) { c.moveTo(k, 0); c.lineTo(k + TH, TH); c.moveTo(k + TH, 0); c.lineTo(k, TH); }
+  c.stroke();
+  const rp = RC / EW * TW;
+  c.strokeStyle = "#4e3a46"; c.lineWidth = 4; rrect(c, 2, 2, TW - 4, TH - 4, rp); c.stroke();
+  c.strokeStyle = "#6e5864"; c.lineWidth = 2.5; rrect(c, 9, 9, TW - 18, TH - 18, rp - 7); c.stroke();
+  c.strokeStyle = "#3e2c36"; c.lineWidth = 1.5; rrect(c, 16, 16, TW - 32, TH - 32, rp - 12); c.stroke();
+  drawCorner(c, 0, 0, 1, 1); drawCorner(c, TW, 0, -1, 1); drawCorner(c, 0, TH, 1, -1); drawCorner(c, TW, TH, -1, -1);
+}
+
+class FirePool {
+  constructor(n) {
+    this.n = n; this.k = 0;
+    this.V = new Float32Array(n * 3); this.life = new Float32Array(n); this.max = new Float32Array(n);
+    this.buf = {P: new Float32Array(n * 3), N: new Float32Array(n * 3), ao: new Float32Array(n), alpha: new Float32Array(n),
+                part: new Uint8Array(n).fill(1), mat: new Int8Array(n).fill(7)};
+    this.live = 0;
+  }
+  spawn(x, y, z, vx, vy, vz, life) {
+    const i = this.k, j = i * 3; this.k = (this.k + 1) % this.n;
+    const P = this.buf.P; P[j] = x; P[j + 1] = y; P[j + 2] = z;
+    this.V[j] = vx; this.V[j + 1] = vy; this.V[j + 2] = vz; this.life[i] = life; this.max[i] = life;
+  }
+  clear() { this.life.fill(0); this.buf.alpha.fill(0); this.live = 0; }
+  step(dt, tt) {
+    const {P, ao, alpha} = this.buf, V = this.V; let live = 0;
+    if (!dt) { for (let i = 0; i < this.n; i++) if (this.life[i] > 0) live++; this.live = live; return; }
+    const drag = Math.exp(-dt * 1.6);
+    for (let i = 0; i < this.n; i++) {
+      if (this.life[i] <= 0) { alpha[i] = 0; continue; }
+      this.life[i] -= dt; live++;
+      const j = i * 3;
+      V[j] = V[j] * drag + Math.sin(P[j + 2] * 7 + tt * 3 + i) * 0.5 * dt;
+      V[j + 1] = V[j + 1] * drag + Math.cos(P[j] * 6 + tt * 2.3 + i) * 0.3 * dt;
+      V[j + 2] = V[j + 2] * drag + 0.9 * dt;
+      P[j] += V[j] * dt; P[j + 1] += V[j + 1] * dt; P[j + 2] += V[j + 2] * dt;
+      const h = Math.max(0, this.life[i] / this.max[i]);
+      ao[i] = 0.2 + 0.85 * Math.pow(h, 0.7); alpha[i] = i % 9 === 0 ? Math.min(1, h * 3) : 0;   // sadece kivilcimlar nokta, gerisi alev alanina
+    }
+    this.live = live;
+  }
+}
+
+class Letter {
+  constructor() {
+    const rng = makeRng(7);
+    this.sig = buildSigils(29);
+    [this.cA, this.xA] = canvas2d(); [this.cB, this.xB] = canvas2d(); [this.cI, this.xI] = canvas2d(); [this.cL, this.xL] = canvas2d();
+    // yanma alani: acikliktan disari dogru + gurultu
+    const nz = makeNoise(5), nz2 = makeNoise(9);
+    this.fb = new Float32Array(TW * TH); this.ff = new Float32Array(TW * TH);
+    let mn = 9, mx = -9, mn2 = 9, mx2 = -9;
+    for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) {
+      const u = x / TW, v = y / TH, i = y * TW + x;
+      const d = Math.min(1, Math.hypot((u - 0.5) * 1.53, v - 0.28) / 1.05);
+      this.fb[i] = 0.55 * d + 0.45 * nz(u * 7, v * 5); this.ff[i] = 0.5 * (v / 0.58) + 0.5 * nz2(u * 7, v * 5);
+      mn = Math.min(mn, this.fb[i]); mx = Math.max(mx, this.fb[i]); mn2 = Math.min(mn2, this.ff[i]); mx2 = Math.max(mx2, this.ff[i]);
+    }
+    for (let i = 0; i < TW * TH; i++) { this.fb[i] = (this.fb[i] - mn) / (mx - mn) * 0.98 + 0.01; this.ff[i] = (this.ff[i] - mn2) / (mx2 - mn2) * 0.98 + 0.01; }
+    this.drips = [];
+    for (const ch of this.sig) for (const i of [12, 26]) { const [x, y] = ch.pts[i]; if (y > APY + 20 && this.drips.length < 10) this.drips.push([x, y, rng() * 3.2]); }
+    this.buildBases();
+    this.buildHeart();
+    this.small = {}; this.drawA(0); this.drawB(0); this.drawInside(0, 0);
+    this.fire = new FirePool(7000);
+    this.snow = {P: new Float32Array(240 * 3), N: new Float32Array(240 * 3), ao: new Float32Array(240).fill(0.42), alpha: new Float32Array(240),
+                 part: new Uint8Array(240).fill(1), mat: new Int8Array(240).fill(3), seed: Float32Array.from({length: 240 * 4}, () => rng())};
+    this.reset();
+  }
+  reset() { this.theta = 0; this.burn = 1.2; this.fireLevel = 0; this.burst = false; this.fire.clear(); this.active = true; this.tO = 0; this.phase = "intro"; }
+  buildBases() {
+    // on yuz (zarf + kapak)
+    const [bA, a] = canvas2d(); this.baseA = bA; gothicBg(a, 0.22);
+    a.strokeStyle = "#0b0609"; a.lineWidth = 4; a.beginPath(); a.moveTo(12, TH - 12); a.lineTo(APX - 22, APY + 30); a.moveTo(TW - 12, TH - 12); a.lineTo(APX + 22, APY + 30); a.stroke();
+    a.strokeStyle = "#45323c"; a.lineWidth = 1.2; a.beginPath(); a.moveTo(12, TH - 15); a.lineTo(APX - 22, APY + 27); a.moveTo(TW - 12, TH - 15); a.lineTo(APX + 22, APY + 27); a.stroke();
+    a.lineCap = "round"; a.lineJoin = "round";
+    for (const ch of this.sig) {
+      a.strokeStyle = "#4a3541"; a.lineWidth = 5; a.stroke(ch.path);
+      a.strokeStyle = "#12080c"; a.lineWidth = 2.2; a.stroke(ch.path);
+      a.fillStyle = "#6a5260"; for (const t of ch.th) { a.beginPath(); a.moveTo(t[0], t[1]); a.lineTo(t[4], t[5]); a.lineTo(t[2], t[3]); a.closePath(); a.fill(); }
+      a.strokeStyle = "#5c4654"; a.lineWidth = 1.8;
+      for (const b of ch.br) { a.beginPath(); a.moveTo(b[0], b[1]); a.quadraticCurveTo(b[2], b[3], b[4], b[5]); a.stroke(); a.beginPath(); a.arc(b[4], b[5], 1.8, 0, 7); a.fillStyle = "#8a7080"; a.fill(); }
+      const [sx, sy] = ch.pts[0];
+      a.beginPath(); a.arc(sx, sy, 4, 0, 7); a.fillStyle = "#1a0d12"; a.fill(); a.strokeStyle = "#9a8090"; a.lineWidth = 1.6; a.stroke();
+      const [mx, my] = ch.pts[22]; a.fillStyle = "#7a6270"; a.fillRect(mx - 2.5, my - 2.5, 5, 5);
+    }
+    // yilbasi susleri ayri katmanda: kan kalbe ulasinca isik sacarlar
+    const RED = ["#ff8aa0", "#8a1028", "#2a0208"], SIL = ["#eee8f0", "#6a6070", "#16121a"], GLD = ["#ffe6a0", "#9a6a18", "#2a1a04"];
+    const [oA, o] = canvas2d(); this.ornA = oA; this.ornPtsA = [];
+    const addA = (x, y) => this.ornPtsA.push([x, y]);
+    drawHolly(o, 40, TH - 40, 1.15, -0.3); drawHolly(o, TW - 40, TH - 40, 1.15, Math.PI + 0.3); addA(40, TH - 40); addA(TW - 40, TH - 40);
+    drawCane(o, 70, TH - 66, 1.0, 0.35); drawCane(o, TW - 70, TH - 66, 1.0, -0.35); addA(76, TH - 52); addA(TW - 76, TH - 52);
+    drawSkull(o, APX, TH - 36, 0.85); addA(APX, TH - 40);
+    drawBauble(o, 104, 16, 18, 8, RED); drawBauble(o, TW - 104, 16, 26, 7, SIL); drawBauble(o, 128, 16, 8, 6, GLD); drawBauble(o, TW - 128, 16, 12, 6, RED);
+    addA(104, 46); addA(TW - 104, 53); addA(128, 34); addA(TW - 128, 40);
+    drawWrapped(o, 48, 98, 0.9, "#b01030"); drawWrapped(o, TW - 48, 98, 0.9, "#1c6a3a"); addA(48, 98); addA(TW - 48, 98);
+    for (const [x, y, r] of [[46, 64, 6], [370, 62, 5], [62, 156, 5], [354, 160, 6], [150, 236, 5], [266, 236, 5], [30, 130, 4], [388, 130, 4], [168, 60, 4], [248, 60, 4]]) { drawFlake(o, x, y, r, 0.75); addA(x, y); }
+    // kapak kenari (golge + parlama)
+    a.lineCap = "butt"; a.strokeStyle = "rgba(0,0,0,0.65)"; a.lineWidth = 6; a.beginPath(); a.moveTo(0, 3); a.lineTo(APX, APY + 3); a.lineTo(TW, 3); a.stroke();
+    a.strokeStyle = "#806a77"; a.lineWidth = 1.8; a.beginPath(); a.moveTo(0, 0); a.lineTo(APX, APY); a.lineTo(TW, 0); a.stroke();
+    // mum muhur
+    a.beginPath();
+    for (let k = 0; k <= 40; k++) { const q = k / 40 * Math.PI * 2, r = SEAL_R + 3 * Math.sin(q * 7) + 2 * Math.sin(q * 3 + 1); a.lineTo(APX + Math.cos(q) * r, APY + Math.sin(q) * r); }
+    const sg = a.createRadialGradient(APX - 10, APY - 12, 4, APX, APY, SEAL_R + 4); sg.addColorStop(0, "#2e0610"); sg.addColorStop(0.6, "#1e030a"); sg.addColorStop(1, "#0e0104");
+    a.fillStyle = sg; a.fill(); a.strokeStyle = "#9a8a94"; a.lineWidth = 2; a.beginPath(); a.arc(APX, APY, SEAL_R - 8, 0, 7); a.stroke();
+    a.strokeStyle = "rgba(255,150,160,0.35)"; a.lineWidth = 1; a.beginPath(); a.arc(APX, APY, SEAL_R - 13, 0, 7); a.stroke();
+
+    // arka yuz
+    const [bB, b] = canvas2d(); this.baseB = bB; gothicBg(b, 0.14);
+    b.globalAlpha = 0.28; b.lineCap = "round";
+    for (const ch of this.sig) { b.strokeStyle = "#6a5060"; b.lineWidth = 2.5; b.stroke(ch.path); }
+    b.globalAlpha = 1;
+    // arka yuzun kan kanallari (desenler oyuk, kan dinamik)
+    b.lineCap = "round"; b.lineJoin = "round";
+    b.save(); this.textClip(b);
+    for (const ch of this.sig) { b.strokeStyle = "#4a3541"; b.lineWidth = 5; b.stroke(ch.path); b.strokeStyle = "#12080c"; b.lineWidth = 2.2; b.stroke(ch.path); }
+    b.restore();
+    b.beginPath(); b.arc(APX, APY, SEAL_R - 6, 0, 7); b.fillStyle = "#1a080e"; b.fill(); b.strokeStyle = "#8a7280"; b.lineWidth = 2; b.stroke();
+    b.beginPath(); for (let k = 0; k < 6; k++) { const q = k * Math.PI / 3 - Math.PI / 2; b.moveTo(APX, APY); b.lineTo(APX + Math.cos(q) * 26, APY + Math.sin(q) * 26); } b.strokeStyle = "#5a4250"; b.lineWidth = 1.6; b.stroke();
+    const [oB, ob] = canvas2d(); this.ornB = oB; this.ornPtsB = [];
+    const addB = (x, y) => this.ornPtsB.push([x, y]);
+    drawHolly(ob, 46, 46, 1.1, 0.7); addB(46, 46); drawCane(ob, 92, 30, 0.95, 0.3); addB(96, 44);
+    drawSkull(ob, TW - 58, TH - 44, 0.8); addB(TW - 58, TH - 48);
+    drawWrapped(ob, TW - 110, TH - 36, 0.85, "#b01030"); addB(TW - 110, TH - 36);
+    drawBauble(ob, 170, 16, 20, 7, GLD); drawBauble(ob, 236, 16, 12, 7, RED); addB(170, 50); addB(236, 42);
+    for (const [x, y, r] of [[136, 86, 5], [250, 96, 5], [40, 150, 5], [380, 170, 5], [300, 200, 4], [200, 30, 4]]) { drawFlake(ob, x, y, r, 0.75); addB(x, y); }
+
+    // astar (kapak ici / zarf ici)
+    const [bL, l] = canvas2d(); this.baseL = bL;
+    l.fillStyle = "#1a0911"; l.fillRect(0, 0, TW, TH); l.strokeStyle = "#34121f"; l.lineWidth = 1.5; l.beginPath();
+    for (let k = -TH; k < TW; k += 26) { l.moveTo(k, 0); l.lineTo(k + TH, TH); l.moveTo(k + TH, 0); l.lineTo(k, TH); }
+    l.stroke(); l.fillStyle = "#4a1a2a";
+    for (let y = 0; y < TH; y += 26) for (let x = (y / 26 % 2) * 13; x < TW; x += 26) { l.fillRect(x - 1, y - 4, 2, 8); l.fillRect(x - 4, y - 1, 8, 2); }
+  }
+  buildHeart() {
+    const na = 30, nt = 140, n = na * nt, P = new Float32Array(n * 3), N = new Float32Array(n * 3), ao = new Float32Array(n);
+    for (let a = 0; a < na; a++) for (let t = 0; t < nt; t++) {
+      const r = (a + 0.5) / na, q = t / nt * Math.PI * 2, i = a * nt + t;
+      const ox = 16 * Math.sin(q) ** 3, oy = 13 * Math.cos(q) - 5 * Math.cos(2 * q) - 2 * Math.cos(3 * q) - Math.cos(4 * q);
+      const z = 0.5 * Math.sqrt(Math.max(0, 1 - r ** 2.2));
+      P[i * 3] = r * ox / 16; P[i * 3 + 1] = r * oy / 16 + 0.15; P[i * 3 + 2] = z;
+      ao[i] = 0.55 + 0.45 * z / 0.5;
+    }
+    gridNormals(P, na, nt, false, N, 0);
+    let sgn = 0; for (let i = 0; i < n; i++) sgn += N[i * 3 + 2];
+    if (sgn < 0) for (let i = 0; i < n * 3; i++) N[i] = -N[i];
+    this.hL = {P, N, ao, n};
+    this.heart = {P: new Float32Array(n * 3), N: new Float32Array(n * 3), ao: new Float32Array(n), alpha: new Float32Array(n), part: new Uint8Array(n), mat: new Int8Array(n).fill(6), amb: 0.5};
+    this.heartA = 0;
+  }
+  frame() {   // kapak cercevesi: menteşe, yon ve dis normal
+    const st = Math.sin(this.theta), ct = Math.cos(this.theta), zt = this.zc + EH / 2;
+    return {zt, st, ct, hy: -ET / 2, dY: -st, dZ: -ct, nY: -ct, nZ: st};
+  }
+  // kapali kapak uzerindeki noktayi (y, z) acik kapagin dunyasina tasir
+  toWorld(f, yc, zc) { return [f.hy + f.ct * (yc - f.hy) + f.st * (zc - f.zt), f.zt - f.st * (yc - f.hy) + f.ct * (zc - f.zt)]; }
+  frontY(X, Z) { return -(ET / 2 + EP * puff(X, Z, this.zc)); }
+  apex(f, off) { const z = f.zt - EF; return this.toWorld(f, this.frontY(0, z) - EPS - off, z); }
+  heartInfo() {
+    const f = this.frame(), [y, z] = this.apex(f, 0.08);
+    return {x: 0, y, z, nY: f.nY, nZ: f.nZ, visible: this.heartA > 0.5 && this.phase === "intro"};
+  }
+  updateHeart(tt, extra, scaleUp) {
+    const f = this.frame(), {P: lp, N: ln, ao: la, n} = this.hL, H = this.heart;
+    const beat = beatAt(tt), S = 0.26 * (1 + 0.13 * beat) * scaleUp;
+    const cx = 0, [cy, cz] = this.apex(f, 0.015);
+    const eyY = -f.dY, eyZ = -f.dZ;   // kalbin "yukari"si = kapagin tersi yonu
+    for (let i = 0; i < n; i++) {
+      const j = i * 3, x = lp[j] * S, y = lp[j + 1] * S, z = lp[j + 2] * S;
+      H.P[j] = cx + x; H.P[j + 1] = cy + y * eyY + z * f.nY; H.P[j + 2] = cz + y * eyZ + z * f.nZ;
+      H.N[j] = ln[j]; H.N[j + 1] = ln[j + 1] * eyY + ln[j + 2] * f.nY; H.N[j + 2] = ln[j + 1] * eyZ + ln[j + 2] * f.nZ;
+      H.ao[i] = la[i] * (0.82 + 0.5 * beat + extra);
+      H.alpha[i] = this.heartA;
+    }
+  }
+  burstHeart() {
+    const H = this.heart, n = this.hL.n;
+    for (let i = 0; i < n; i += 2) {
+      const j = i * 3, r = Math.random();
+      this.fire.spawn(H.P[j], H.P[j + 1], H.P[j + 2], H.N[j] * 0.9 + (Math.random() - 0.5) * 0.6, H.N[j + 1] * 0.9 - 0.2, H.N[j + 2] * 0.9 + 0.3, 0.5 + r * 0.9);
+    }
+    this.heartA = 0; this.burst = true;
+  }
+  emitEdges(count, tt) {
+    const b = this.burn, f = this.frame(), hw = EW / 2;
+    for (let k = 0; k < count; k++) {
+      const flap = k & 1, ix = Math.random() * TW | 0, iy = Math.random() * TH | 0, fv = (flap ? this.ff : this.fb)[iy * TW + ix];
+      if (fv < b || fv > b + 0.035) continue;
+      const X = ix / TW * EW - hw; let Y, Z;
+      if (flap) {
+        const w = iy / TH * EH; if (w > EF || Math.abs(X) > hw * (1 - w / EF)) continue;
+        [Y, Z] = this.toWorld(f, this.frontY(X, f.zt - w) - EPS, f.zt - w);
+      } else { Z = f.zt - iy / TH * EH; Y = this.frontY(X, Z); }
+      this.fire.spawn(X, Y + (Math.random() - 0.5) * 0.03, Z, (Math.random() - 0.5) * 0.25, -0.05 - Math.random() * 0.12, 0.15 + Math.random() * 0.35, 0.4 + Math.random() * 0.8);
+    }
+  }
+  // doku, zarfin ekrandaki hucre boyutuna kucultulur (ince cizgiler kaybolmasin, yazi okunsun)
+  shrink(src, key) {
+    const [w, h] = this.res || [TW, TH]; let s = this.small[key];
+    if (!s || s[0].width !== w || s[0].height !== h) { s = this.small[key] = canvas2d(w, h); s[1].imageSmoothingQuality = "high"; }
+    s[1].clearRect(0, 0, w, h); s[1].drawImage(src, 0, 0, w, h);
+    return {d: s[1].getImageData(0, 0, w, h).data, w, h};
+  }
+  // ---- dokular (her karede yeniden cizilir)
+  // kanallardan suzulen kan ve kalbe akan enerji dalgasi (kalp atisini tetikler)
+  bloodFlow(c, tt) {
+    const beat = beatAt(tt), ph = (tt % BEAT) / BEAT;
+    c.lineCap = "round"; c.setLineDash([11, 15]); c.lineDashOffset = -tt * 34;
+    c.strokeStyle = `rgba(${150 + 80 * Math.min(1, beat) | 0},6,26,0.95)`; c.lineWidth = 2.4;
+    for (const ch of this.sig) c.stroke(ch.path);
+    c.setLineDash([]);
+    const s = ph / 0.97;
+    if (s < 1) for (const ch of this.sig) {
+      const e = s * ch.len;
+      c.strokeStyle = "rgba(255,40,64,0.28)"; c.lineWidth = 7; drawSub(c, ch, e - 46, e);
+      c.strokeStyle = "#ff5f72"; c.lineWidth = 2.6; drawSub(c, ch, e - 26, e);
+    }
+  }
+  // yilbasi susleri: kan yoldayken sessiz ve los; kalbe ulastiginda her atista farkli
+  // kombinasyon ve ritimde (ilk vurus, ikinci vurus, sirali, titresen) isik sacarlar
+  ornGlow(c, orn, pts, tt) {
+    const n = Math.floor(tt / BEAT), ph = (tt % BEAT) / BEAT, beat = Math.min(1, beatAt(tt));
+    const lub = Math.exp(-(((ph - 0.03) / 0.08) ** 2)), dub = Math.exp(-(((ph - 0.22) / 0.08) ** 2)), combo = n % 4;
+    c.globalAlpha = 0.55 + 0.45 * beat; c.drawImage(orn, 0, 0); c.globalAlpha = 1;
+    c.globalCompositeOperation = "lighter"; c.lineCap = "round";
+    pts.forEach(([x, y], i) => {
+      let g;
+      switch ((i + combo) % 4) {
+        case 0: g = lub; break;
+        case 1: g = dub; break;
+        case 2: g = (n + i) % 3 === 0 ? Math.max(lub, dub) : 0.15 * lub; break;
+        default: g = beat * (0.5 + 0.5 * Math.sin(tt * 15 + i * 2.1));
+      }
+      if (g < 0.03) return;
+      const [cr, cg, cb] = ORN_COLS[(((i + n) % 5) + 5) % 5];
+      const r = 18 + 14 * g, gr = c.createRadialGradient(x, y, 1, x, y, r);
+      gr.addColorStop(0, `rgba(${cr},${cg},${cb},${0.6 * g})`); gr.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+      c.fillStyle = gr; c.fillRect(x - r, y - r, 2 * r, 2 * r);
+      const L = 5 + 15 * g, l2 = L * 0.55;
+      c.strokeStyle = `rgba(255,248,235,${0.85 * g})`; c.lineWidth = 1.5; c.beginPath();
+      c.moveTo(x - L, y); c.lineTo(x + L, y); c.moveTo(x, y - L); c.lineTo(x, y + L);
+      if ((i + n) % 2) { c.moveTo(x - l2, y - l2); c.lineTo(x + l2, y + l2); c.moveTo(x - l2, y + l2); c.lineTo(x + l2, y - l2); }
+      c.stroke();
+    });
+    c.globalCompositeOperation = "source-over";
+  }
+  drawA(tt) {
+    const c = this.xA, beat = beatAt(tt);
+    c.drawImage(this.baseA, 0, 0);
+    this.bloodFlow(c, tt);
+    // damlalar
+    c.lineWidth = 2;
+    for (const [x, y, off] of this.drips) {
+      const p = ((tt + off) % 3.2) / 3.2, len = 14 * smooth(p / 0.5), dy = y + len + Math.max(0, p - 0.55) * 80;
+      c.strokeStyle = "#7a0614"; c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + len); c.stroke();
+      if (p > 0.5) { c.fillStyle = `rgba(190,16,40,${1 - smooth((p - 0.8) / 0.2)})`; c.beginPath(); c.arc(x, dy, 2.4, 0, 7); c.fill(); }
+    }
+    this.ornGlow(c, this.ornA, this.ornPtsA, tt);
+    // muhurde atan isik
+    c.globalCompositeOperation = "lighter";
+    const g = c.createRadialGradient(APX, APY, 8, APX, APY, 78);
+    g.addColorStop(0, `rgba(255,40,60,${0.25 + 0.45 * beat})`); g.addColorStop(1, "rgba(255,40,60,0)");
+    c.fillStyle = g; c.fillRect(APX - 80, APY - 80, 160, 160);
+    c.globalCompositeOperation = "source-over";
+    this.dA = this.shrink(this.cA, "A");
+  }
+  // arka yuzde yazinin oldugu alan: kanallar yazinin altindan gecmez, yazi temiz okunur
+  textClip(c) { c.beginPath(); c.rect(0, 0, TW, TH); c.clip(); }
+  drawB(tt) {
+    const c = this.xB, beat = Math.min(1, beatAt(tt)); c.drawImage(this.baseB, 0, 0);
+    c.save(); this.textClip(c); this.bloodFlow(c, tt); c.restore();
+    c.globalCompositeOperation = "lighter";
+    const sg = c.createRadialGradient(APX, APY, 4, APX, APY, 60);
+    sg.addColorStop(0, `rgba(255,40,60,${0.2 + 0.5 * beat})`); sg.addColorStop(1, "rgba(255,40,60,0)");
+    c.fillStyle = sg; c.fillRect(APX - 60, APY - 60, 120, 120); c.globalCompositeOperation = "source-over";
+    this.ornGlow(c, this.ornB, this.ornPtsB, tt);
+    this.dB = this.shrink(this.cB, "B");
+  }
+  drawInside(tt, f) {
+    // kapagin ici: alevin yansimasi
+    const l = this.xL; l.drawImage(this.baseL, 0, 0);
+    if (f > 0) {
+      l.globalCompositeOperation = "lighter";
+      const g = l.createLinearGradient(0, 0, 0, APY); g.addColorStop(0, `rgba(255,110,20,${0.6 * f})`); g.addColorStop(1, "rgba(255,60,0,0)");
+      l.fillStyle = g; l.fillRect(0, 0, TW, APY + 4); l.globalCompositeOperation = "source-over";
+    }
+    this.dL = this.shrink(this.cL, "L");
+    // zarfin ici: yogun alev
+    const c = this.xI; c.drawImage(this.baseL, 0, 0); c.fillStyle = "rgba(0,0,0,0.45)"; c.fillRect(0, 0, TW, TH);
+    c.globalCompositeOperation = "lighter";
+    const g = c.createRadialGradient(APX, APY * 0.55, 10, APX, APY * 0.55, 260);
+    g.addColorStop(0, `rgba(255,150,40,${0.75 * f})`); g.addColorStop(0.5, `rgba(220,50,8,${0.45 * f})`); g.addColorStop(1, "rgba(120,0,0,0)");
+    c.fillStyle = g; c.fillRect(0, 0, TW, TH);
+    for (let k = 0; k < 34; k++) {
+      const fx = 12 + k * (392 / 33), yE = APY * (1 - Math.abs(fx - APX) / APX) + 16;
+      const fl = 0.5 + 0.5 * Math.sin(tt * 7.3 + k * 2.1) * Math.sin(tt * 3.1 + k * 1.3), h = (50 + 110 * fl) * f, sw = 12 * Math.sin(tt * 4 + k);
+      if (h < 4) continue;
+      const fg = c.createLinearGradient(0, yE, 0, yE - h);
+      fg.addColorStop(0, `rgba(255,240,180,${0.85 * f})`); fg.addColorStop(0.35, `rgba(255,130,20,${0.7 * f})`); fg.addColorStop(1, "rgba(180,10,0,0)");
+      c.fillStyle = fg; c.beginPath(); c.moveTo(fx - 13, yE); c.quadraticCurveTo(fx - 10 + sw * 0.3, yE - h * 0.5, fx + sw, yE - h);
+      c.quadraticCurveTo(fx + 10 + sw * 0.3, yE - h * 0.5, fx + 13, yE); c.fill();
+    }
+    c.globalCompositeOperation = "source-over";
+    this.dI = this.shrink(this.cI, "I");
+  }
+  update(phase, tI, tO, dt, yaw, pitch) {
+    this.phase = phase; this.tO = tO;
+    const tt = tI + tO; this.tt = tt;
+    this.zc = -0.62 + 0.035 * Math.sin(tt * 1.1);
+    if (phase === "intro") {
+      this.theta = 0; this.fireLevel = 0;
+      this.burn = tI < 2.3 ? 1.2 * (1 - smooth(tI / 2.2)) : -1;
+      this.heartA = smooth((tI - 1.2) / 1.0);
+    } else if (phase === "open") {
+      this.theta = 0.93 * Math.PI * smooth((tO - OPEN.flap0) / (OPEN.flap1 - OPEN.flap0));
+      this.burn = tO > OPEN.burn0 ? Math.min(1.25, 1.2 * (tO - OPEN.burn0) / (OPEN.burn1 - OPEN.burn0)) : -1;
+      this.fireLevel = smooth((tO - 0.45) / 0.9) * (1 - smooth((tO - 5.2) / 2.2));
+    }
+    this.active = phase === "intro" || (phase === "open" && this.burn < 1.2);
+    if (phase === "loop") { if (this.fire.live) this.fire.clear(); return; }
+    // kalp
+    if (phase === "open" && !this.burst) {
+      if (tO >= OPEN.swell) this.burstHeart();
+      else this.updateHeart(tt, 0.45 * smooth(tO / OPEN.swell), 1 + 0.45 * smooth(tO / OPEN.swell));
+    } else if (phase === "intro") this.updateHeart(tt, 0, 1);
+    // parcaciklar
+    if (dt > 0) {
+      const f = this.frame(), hw = EW / 2;
+      if (this.burn > 0.001) this.emitEdges(phase === "intro" ? 260 : 900, tt);
+      const nf = this.fireLevel * 1300 * dt;
+      for (let k = 0; k < nf; k++) {
+        const w = Math.random() * EF * 0.95, X = (Math.random() * 2 - 1) * hw * (1 - w / EF) * 0.95;
+        this.fire.spawn(X, 0.03 + Math.random() * 0.25, f.zt - w, (Math.random() - 0.5) * 0.3, -0.15 - Math.random() * 0.25, 0.35 + Math.random() * 0.8, 0.5 + Math.random() * 0.8);
+      }
+      // kar taneleri
+      const S = this.snow, sd = S.seed, fade = phase === "intro" ? smooth(tI / 2) : 1 - smooth((tO - 3) / 3);
+      for (let i = 0; i < 240; i++) {
+        const j = i * 3, fall = (sd[i * 4] + tt * (0.04 + 0.05 * sd[i * 4 + 3])) % 1;
+        S.P[j] = (sd[i * 4 + 1] * 2 - 1) * 2.4 + 0.12 * Math.sin(tt * 0.7 + i);
+        S.P[j + 1] = (sd[i * 4 + 2] * 2 - 1) * 1.4;
+        S.P[j + 2] = 1.0 - fall * 3.2;
+        S.alpha[i] = (i % 2 ? 0 : 0.5) * fade * Math.min(1, Math.min(fall, 1 - fall) * 8);
+      }
+    }
+    this.fire.step(dt, tt);
+    // dokular: sadece gorunenleri ciz
+    if (this.active) {
+      const Dy = Math.cos(yaw) * Math.cos(pitch);
+      if (Dy > -0.1 || this.theta > 0.5) this.drawA(tt);
+      if (Dy < 0.1) this.drawB(tt);
+      if (this.theta > 0.01) this.drawInside(tt, this.fireLevel);
+    }
+  }
+  parts() {
+    const out = [];
+    if (this.phase === "loop") return out;
+    if (this.heartA > 0.01 && !this.burst) out.push(this.heart);
+    if (this.fire.live) out.push(this.fire.buf);
+
+    return out;
+  }
+  // ---- zarfi isin izleme ile ciz (her hucre icin kamera isini)
+  raycast(R, cy, sy, cp, sp, K, asp) {
+    const {cols, rows, zb, gr, ag, mg, fg, rgb} = R;
+    const Dx = sy * cp, Dy = cy * cp, Dz = -sp, f = this.frame(), zc = this.zc, zt = f.zt, zbot = zc - EH / 2, hw = EW / 2, hy = f.hy;
+    const st = f.st, ct = f.ct, open = this.theta > 0.02, L = R.light, Lx = L[0], Ly = L[1], Lz = L[2];
+    // kapagin kapali haldeki cercevesine donusmus isin yonu
+    const Dyc = ct * Dy - st * Dz, Dzc = st * Dy + ct * Dz;
+    const burn = this.burn, burning = burn > 0.001, fire = this.fireLevel;
+    const A = this.dA, B = this.dB, I = this.dI, LN = this.dL;
+    const H2 = ET / 2;
+    // kabarik yuzeyle kesisim (yukseklik alani, sonumlu sabit nokta yinelemesi)
+    const face = (ox, oy, oz, dy, dz, side, off) => {
+      let t = (side * (H2 + EP * 0.6 + off) - oy) / dy;
+      if (Math.abs(dy) < 0.08) return t;
+      for (let k = 0; k < 4; k++) {
+        const y = side * (H2 + EP * puff(ox + t * Dx, oz + t * dz, zc) + off);
+        t += 0.6 * ((y - oy) / dy - t);
+      }
+      return t;
+    };
+    const shadeN = (X, Z, side) => {   // kabarik yuzeyin normali (sayisal turev)
+      const e = 0.02, px = (puff(X + e, Z, zc) - puff(X - e, Z, zc)) / (2 * e) * EP, pz = (puff(X, Z + e, zc) - puff(X, Z - e, zc)) / (2 * e) * EP;
+      const nl = Math.hypot(px, 1, pz);
+      return [-px / nl, side / nl, -pz / nl];
+    };
+    const ix = hw - RC, iz = EH / 2 - RC;
+    const tex = (T, u, v) => (Math.min(T.h - 1, v * T.h | 0) * T.w + Math.min(T.w - 1, u * T.w | 0)) * 4;
+    // sadece zarfin ekranda kapladigi alani tara (govde + acik kapak)
+    let bx0 = cols, bx1 = -1, by0 = rows, by1 = -1;
+    const proj = (x, y, z) => {
+      z += 0.62; const x1 = cy * x - sy * y, y1 = sy * x + cy * y, z2 = sp * y1 + cp * z;
+      const u = cols / 2 + x1 * K * asp, v = rows / 2 - z2 * K;
+      if (u < bx0) bx0 = u; if (u > bx1) bx1 = u; if (v < by0) by0 = v; if (v > by1) by1 = v;
+    };
+    const ye = H2 + EP + 0.02;
+    for (const x of [-hw, hw]) for (const y of [-ye, ye]) for (const z of [zbot, zt]) proj(x, y, z);
+    for (const x of [-hw, 0, hw]) for (const yc of [-ye, 0]) { const zc0 = x ? zt : zt - EF, [yw, zw] = this.toWorld(f, yc, zc0); proj(x, yw, zw); }
+    const PX0 = Math.max(0, Math.floor(bx0) - 2), PX1 = Math.min(cols - 1, Math.ceil(bx1) + 2);
+    const PY0 = Math.max(0, Math.floor(by0) - 2), PY1 = Math.min(rows - 1, Math.ceil(by1) + 2);
+    const WB = {t: 0, nx: 0, nz: 0, X: 0, Z: 0};
+    const cand = (t, oy, nx, nz, X, Z) => {
+      if (t >= WB.t || t < -50) return;
+      const Y = oy + t * Dy; if (Y < -H2 || Y > H2) return;
+      WB.t = t; WB.nx = nx; WB.nz = nz; WB.X = X; WB.Z = Z;
+    };
+    for (let py = PY0; py <= PY1; py++) {
+      const z2 = (rows / 2 - (py + 0.5)) / K, y1o = sp * z2, oz = cp * z2 - 0.62;
+      for (let px = PX0; px <= PX1; px++) {
+        const x1 = (px + 0.5 - cols / 2) / (K * asp), ox = cy * x1 + sy * y1o, oy = -sy * x1 + cy * y1o, c = py * cols + px;
+        let best = zb[c], hit = false, r = 0, g = 0, b = 0, fv = 2;
+        // govde: on veya arka yuz
+        if (Math.abs(Dy) > 1e-4) {
+          const side = Dy > 0 ? -1 : 1, t = face(ox, oy, oz, Dy, Dz, side, 0), X = ox + t * Dx, Z = oz + t * Dz;
+          if (t < best && rrIn(X, Z, zc) > 0) {
+            const w = zt - Z, fi = Math.min(TH - 1, w / EH * TH | 0) * TW + Math.min(TW - 1, (X + hw) / EW * TW | 0);
+            fv = this.fb[fi];
+            if (!burning || fv >= burn) {
+              const n = shadeN(X, Z, side), q = puff(X, Z, zc);
+              let sh = (0.42 + 0.72 * Math.max(0, n[0] * Lx + n[1] * Ly + n[2] * Lz)) * (0.55 + 0.45 * Math.sqrt(q)), T = side < 0 ? A : B, u = (X + hw) / EW, v = w / EH, depth = t;
+              if (side < 0 && open && w <= EF && Math.abs(X) <= hw * (1 - w / EF)) {
+                const t2 = (DBACK - oy) / Dy; u = clamp01((ox + t2 * Dx + hw) / EW); v = clamp01((zt - oz - t2 * Dz) / EH);
+                T = I; depth = t2; sh = 1;
+              }
+              if (T === B) u = 1 - u;
+              const d = T.d, ti = tex(T, u, v);
+              r = d[ti] * sh; g = d[ti + 1] * sh; b = d[ti + 2] * sh;
+              if (T === A && fire > 0) { const k = fire * Math.max(0, 1 - w / EH * 1.8); r += 150 * k; g += 45 * k; b += 8 * k; }
+              best = depth; hit = true;
+            }
+          }
+        }
+        // kalinlik: yan kenarlar (kagit kesiti)
+        WB.t = best;
+        // kenar seridi: duz kenarlar + yuvarlak koseler
+        if (Math.abs(Dx) > 1e-4) {
+          const xw = Dx > 0 ? -hw : hw, t = (xw - ox) / Dx, Z = oz + t * Dz;
+          if (Math.abs(Z - zc) <= iz) cand(t, oy, Dx > 0 ? -1 : 1, 0, xw, Z);
+        }
+        if (Math.abs(Dz) > 1e-4) {
+          const zw = Dz < 0 ? zt : zbot, t = (zw - oz) / Dz, X = ox + t * Dx;
+          if (Math.abs(X) <= ix && !(zw === zt && open)) cand(t, oy, 0, Dz < 0 ? 1 : -1, X, zw);
+        }
+        const aa = Dx * Dx + Dz * Dz;
+        if (aa > 1e-8) for (let k = 0; k < 4; k++) {
+          const cxk = k & 1 ? ix : -ix, czk = zc + (k & 2 ? iz : -iz), ex = ox - cxk, ez = oz - czk;
+          const bb = 2 * (ex * Dx + ez * Dz), cc = ex * ex + ez * ez - RC * RC, disc = bb * bb - 4 * aa * cc;
+          if (disc < 0) continue;
+          const t = (-bb - Math.sqrt(disc)) / (2 * aa), X = ox + t * Dx, Z = oz + t * Dz;
+          if ((X - cxk) * cxk < 0 || (Z - czk) * (czk - zc) < 0) continue;
+          if (open && k & 2 && Math.abs(X) < ix + RC * 0.5) continue;
+          cand(t, oy, (X - cxk) / RC, (Z - czk) / RC, X, Z);
+        }
+        if (WB.t < best) {
+          const fi = Math.min(TH - 1, Math.max(0, (zt - WB.Z) / EH * TH | 0)) * TW + Math.min(TW - 1, Math.max(0, (WB.X + hw) / EW * TW | 0)), f2 = this.fb[fi];
+          if (!burning || f2 >= burn) {
+            const sh = 0.45 + 0.6 * Math.max(0, WB.nx * Lx + WB.nz * Lz);
+            r = 70 * sh; g = 52 * sh; b = 62 * sh; best = WB.t; hit = true; fv = f2;
+          }
+        }
+        // kapak: kapali haldeki kabarik yuzeyin kati kopyasi, mentese etrafinda doner
+        if (Math.abs(Dyc) > 1e-4) {
+          const oyc = hy + ct * (oy - hy) - st * (oz - zt), ozc = zt + st * (oy - hy) + ct * (oz - zt);
+          const t = face(ox, oyc, ozc, Dyc, Dzc, -1, EPS);
+          if (t < best) {
+            const Qx = ox + t * Dx, Qz = ozc + t * Dzc, w = zt - Qz;
+            if (w >= 0 && w <= EF && Math.abs(Qx) <= hw * (1 - w / EF) && rrIn(Qx, Qz, zc) > 0) {
+              const fi = Math.min(TH - 1, w / EH * TH | 0) * TW + Math.min(TW - 1, (Qx + hw) / EW * TW | 0), fv2 = this.ff[fi];
+              if (!burning || fv2 >= burn) {
+                const outer = Dyc > 0, n = shadeN(Qx, Qz, -1), s0 = outer ? 1 : -1;
+                const nyw = (ct * n[1] + st * n[2]) * s0, nzw = (-st * n[1] + ct * n[2]) * s0;
+                const sh = 0.42 + 0.72 * Math.max(0, n[0] * s0 * Lx + nyw * Ly + nzw * Lz);
+                const T = outer ? A : LN, d = T.d, ti = tex(T, (Qx + hw) / EW, w / EH);
+                r = d[ti] * sh; g = d[ti + 1] * sh; b = d[ti + 2] * sh;
+                best = t; hit = true; fv = fv2;
+              }
+            }
+          }
+        }
+        if (!hit) continue;
+        if (burning) {   // yanan kenar: kor gibi parlar, arkasi kararir
+          const e = (fv - burn) / 0.05;
+          if (e < 1) { const h = 1 - e; r = r * (1 - h) + 255 * h; g = g * (1 - h) + (80 + 160 * h * h) * h; b = b * (1 - h) + 40 * h * h * h; }
+          else if (e < 2.8) { const k = 0.3 + 0.7 * (e - 1) / 1.8; r *= k; g *= k; b *= k; }
+        }
+        // kontrast: karanlik zeminde mektubun detaylari daha net secilsin
+        r = 255 * Math.pow(r / 255, 1.12) * 1.22; g = 255 * Math.pow(g / 255, 1.12) * 1.22; b = 255 * Math.pow(b / 255, 1.12) * 1.22;   // koyular daha koyu, parlaklar parlak
+        r = r > 255 ? 255 : r; g = g > 255 ? 255 : g; b = b > 255 ? 255 : b;
+        zb[c] = best; mg[c] = 8; fg[c] = 0; ag[c] = 1;
+        gr[c] = Math.min(1, 0.08 + 1.1 * Math.sqrt((0.3 * r + 0.59 * g + 0.11 * b) / 255));
+        rgb[c] = (r | 0) | (g | 0) << 8 | (b | 0) << 16;
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- not kagidi: alevlerden cicekle birlikte cikar, sag ust koseye konar
+// kucuk deger gurultusu (0..1): kagidin yanma deseni icin
+const vhash = (i, j) => { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+function vnoise(x, y) {
+  const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = vhash(i, j), b = vhash(i + 1, j), c = vhash(i, j + 1), d = vhash(i + 1, j + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+class Note {
+  constructor() { this.hit = null; this.lastHit = null; this.isOpen = false; this.t = 0; this.vis = 1; this.want = 1; this.chimed = false; this.onBurn = null; }
+  // dokunulmayinca yanarak kaybolur, dokununca yanarak geri gelir (vis: 0 = yok, 1 = tam)
+  fade(dt, want) {
+    if (want !== this.want) { this.want = want; if (this.onBurn) this.onBurn(want); }
+    this.vis += Math.sign(want - this.vis) * Math.min(Math.abs(want - this.vis), dt / (want ? 1.3 : 1.8));
+  }
+  // 0..1: alevlerden cikip koseye ucma ilerlemesi (null: gorunmez)
+  progress(phase, tO) { return phase === "loop" ? 1 : phase === "open" && tO >= 5.9 ? smooth((tO - 5.9) / 2.4) : null; }
+  draw(R, p, dt) {
+    this.hit = null; this.t += dt;
+    if (p == null || this.isOpen) return;
+    const vis = p >= 1 ? this.vis : 1; if (vis <= 0.001) return;
+    const {ci, col, cols, rows, cw, ch, cam} = R, T = this.t, land = R.w > R.h * 1.1;
+    // yol: zarfin ortasindan (alevler) yukari kavis cizerek koseye
+    const sx0 = R.w / 2, sy0 = (rows / 2 - cam.cp * 0.62 * cam.K) * ch + R.h * 0.08;
+    const tx = R.w * (land ? 0.925 : 0.87), ty = R.h * (land ? 0.25 : 0.15), e = 1 - Math.pow(1 - p, 3);
+    const cx = sx0 + (tx - sx0) * e, cyP = sy0 + (ty - sy0) * e - Math.sin(Math.PI * p) * R.h * 0.18;
+    const sc = 0.25 + 0.75 * smooth(p * 1.4), Wn = Math.min(R.w, R.h) * (land ? 0.1 : 0.14) * sc, Hn = Wn * 1.32;
+    // 3D duruş: ucarken doner, kosede hafifce salinir
+    const a = (1 - e) * 4 * Math.PI + 0.55 * Math.sin(T * 0.8), b = 0.28 * Math.sin(T * 0.6) + (1 - e) * 0.6, c = 0.12 * Math.sin(T * 0.7) - 0.1 + (1 - e) * 0.8;
+    const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cc = Math.cos(c), s2 = Math.sin(c);
+    // R = Rz(c) * Ry(a) * Rx(b)
+    const r00 = ca, r01 = sa * sb, r02 = sa * cb, r10 = 0, r11 = cb, r12 = -sb, r20 = -sa, r21 = ca * sb, r22 = ca * cb;
+    const m00 = cc * r00 - s2 * r10, m01 = cc * r01 - s2 * r11, m10 = s2 * r00 + cc * r10, m11 = s2 * r01 + cc * r11;
+    const nz = r22, nx = cc * r02 - s2 * r12, ny = s2 * r02 + cc * r12;
+    const det = m00 * m11 - m01 * m10; if (Math.abs(det) < 0.03) return;   // tam yandan: ince bir cizgi, atla
+    const i00 = m11 / det, i01 = -m01 / det, i10 = -m10 / det, i11 = m00 / det;
+    const L = (-0.4 * nx + 0.5 * ny + 0.77 * nz), lit = 0.45 + 0.55 * Math.abs(L), front = nz >= 0;
+    const rad = Math.hypot(Wn, Hn) / 2 + 2, X0 = Math.max(0, ((cx - rad) / cw) | 0), X1 = Math.min(cols - 1, ((cx + rad) / cw) | 0), Y0 = Math.max(0, ((cyP - rad) / ch) | 0), Y1 = Math.min(rows - 1, ((cyP + rad) / ch) | 0);
+    const glow = 1 - smooth(p / 0.55), nch = CHARS.length - 1, lineH = Hn / 9;
+    for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) {
+      const dx = (x + 0.5) * cw - cx, dy = cyP - (y + 0.5) * ch, u = i00 * dx + i01 * dy, v = i10 * dx + i11 * dy;
+      const au = Math.abs(u) / (Wn / 2), av = Math.abs(v) / (Hn / 2); if (au > 1 || av > 1) continue;
+      const edge = Math.max(au, av), curl = 0.85 + 0.15 * Math.cos(u / Wn * 3.2);
+      // yanma: kagidin uzerine yapisik bir gurultu; esigin altindaki hucreler kul olur, sinirda kor gibi parlar
+      let burnK = 0;
+      if (vis < 1) {
+        const gu = u / Wn * 7, gv = v / Hn * 9, nn = 0.55 * vnoise(gu, gv) + 0.3 * vnoise(gu * 2.3 + 5, gv * 2.3) + 0.15 * vnoise(gu * 5 + 9, gv * 5) ;
+        const th = (1 - vis) * 1.25 - 0.1 + 0.18 * edge, d = nn - th;
+        if (d < 0) { if (d > -0.05 && ((x * 7 + y * 13 + (T * 9 | 0)) % 5 === 0)) { const c0 = y * cols + x; ci[c0] = 1; col[c0 * 3] = 255; col[c0 * 3 + 1] = 110; col[c0 * 3 + 2] = 30; } continue; }
+        if (d < 0.09) burnK = 1 - d / 0.09;
+      }
+      let br = lit * curl, r = 226, g = 206, bl = 182;   // parsomen
+      if (!front) br *= 0.75;
+      if (edge > 0.86) { const k = (edge - 0.86) / 0.14; r = r * (1 - k) + 70 * k; g = g * (1 - k) + 30 * k; bl = bl * (1 - k) + 20 * k; }   // yanik kenar
+      if (burnK > 0) { const k = burnK; if (k > 0.55) { r = 255; g = 120 + 100 * (1 - k); bl = 30; br = 1; } else { r = r * (1 - k * 1.6) + 40 * k; g *= 1 - k * 1.5; bl *= 1 - k * 1.5; } }
+      if (glow > 0 && edge > 0.7) { const k = glow * (edge - 0.7) / 0.3; r += (255 - r) * k; g += (150 - g) * k; bl += (40 - bl) * k; br = Math.max(br, k); }
+      const c0 = y * cols + x, kk = Math.max(2, Math.round((0.25 + 0.75 * br) * nch * (r < 150 ? 0.75 : 1)));
+      ci[c0] = kk; col[c0 * 3] = Math.min(255, r * br); col[c0 * 3 + 1] = Math.min(255, g * br); col[c0 * 3 + 2] = Math.min(255, bl * br);
+    }
+    // kosedeyken arada bir kenarinda kucuk bir parilti: "bana dokun"
+    if (p >= 1) {
+      if (!this.chimed && dt > 0) { this.chimed = true; if (this.onSpark) this.onSpark(); }   // cin sesi yalnizca kagit ilk geldiginde, bir kez
+      const sp = (T * 0.35) % 1;
+      if (sp < 0.3 && vis > 0.95) {
+        const ang = sp / 0.3 * Math.PI * 2, px = ((cx + Math.cos(ang) * Wn * 0.62) / cw) | 0, py = ((cyP - Math.sin(ang) * Hn * 0.6) / ch) | 0;
+        if (px >= 0 && px < cols && py >= 0 && py < rows) { const c0 = py * cols + px; ci[c0] = 9; col[c0 * 3] = 255; col[c0 * 3 + 1] = 220; col[c0 * 3 + 2] = 150; }
+      }
+    }
+    if (p > 0.85 && vis > 0.6) {   // tiklama alani (CSS pikseli)
+      const rr = R.cv.getBoundingClientRect(), fx = rr.width / R.w, fy = rr.height / R.h;
+      this.hit = this.lastHit = {x: rr.left + cx * fx, y: rr.top + cyP * fy, r: Math.max(34, Math.max(Wn, Hn) * 0.62 * fx)};
+    }
+  }
+  hitTest(x, y) { const h = this.hit; return !!h && Math.hypot(x - h.x, y - h.y) < h.r; }
+}
+
+// ---------------------------------------------------------------- ses (Web Audio ile uretilir, dosya yok)
+// yanma sesi katmanlari (JS ile bir kez uretilir): kind 0 = alev ugultusu + derin gumbur, kind 1 = citirti ve kivilcim patlamalari
+function fireLoop(kind) {
+  const sr = FIRE_SR, N = Math.round(sr * 4), F = Math.round(sr * 0.25), out = new Float32Array(N + F);
+  let seed = kind ? 977 : 31; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  if (kind === 0) {
+    let l1 = 0, l2 = 0, h = 0, r1 = 0, r2 = 0;
+    const a1 = 1 - Math.exp(-2 * Math.PI * 1300 / sr), a2 = 1 - Math.exp(-2 * Math.PI * 240 / sr), ar = 1 - Math.exp(-2 * Math.PI * 110 / sr);
+    for (let i = 0; i < N + F; i++) {
+      const w = rnd() * 2 - 1, t = i / sr;
+      l1 += a1 * (w - l1); l2 += a1 * (l1 - l2); h += a2 * (l2 - h);   // ~240-1300 Hz arasi hisirti
+      r1 += ar * (w - r1); r2 += ar * (r1 - r2);                         // alcak gumbur
+      const br = 0.75 + 0.25 * Math.sin(2 * Math.PI * 0.5 * t) * Math.sin(2 * Math.PI * 1.25 * t + 1) + 0.12 * Math.sin(2 * Math.PI * 3 * t);
+      out[i] = ((l2 - h) * 2.2 * br + r2 * 7 * (0.8 + 0.2 * Math.sin(2 * Math.PI * 0.75 * t)));
+    }
+  } else {
+    const grain = (at, f, q, dec, amp) => {   // tek bir citirti: rezonansli filtreden gecen kisa gurultu
+      const w0 = 2 * Math.PI * f / sr, al = Math.sin(w0) / (2 * q), b0 = al, a0 = 1 + al, c1 = -2 * Math.cos(w0) / a0, c2 = (1 - al) / a0, g0 = b0 / a0;
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0; const L = Math.round(dec * 6 * sr);
+      for (let k = 0; k < L; k++) {
+        const x = (rnd() * 2 - 1) * Math.exp(-k / (dec * sr)), y = g0 * x - g0 * x2 - c1 * y1 - c2 * y2;
+        x2 = x1; x1 = x; y2 = y1; y1 = y; out[(at + k) % N] += y * amp;
+      }
+    };
+    for (let t = 0; t < 4; t += -Math.log(1 - rnd()) / 26) grain(Math.round(t * sr), 1500 + 5000 * rnd(), 1.4, 0.004 + 0.012 * rnd(), 0.35 + 0.65 * rnd() ** 2);
+    for (let t = 0; t < 4; t += -Math.log(1 - rnd()) / 3) grain(Math.round(t * sr), 250 + 450 * rnd(), 2.5, 0.01 + 0.02 * rnd(), 0.8 + 0.6 * rnd());
+    out.fill(0, N);
+  }
+  // uc kisimdan basa capraz gecis: dongude dikis yeri duyulmaz
+  if (kind === 0) for (let i = 0; i < F; i++) { const a = i / F; out[i] = out[i] * a + out[N + i] * (1 - a); }
+  let pk = 0; for (let i = 0; i < N; i++) pk = Math.max(pk, Math.abs(out[i]));
+  const d = new Float32Array(N), sc = (kind ? 0.6 : 0.45) / (pk || 1);
+  for (let i = 0; i < N; i++) d[i] = out[i] * sc;
+  return d;
+}
+// sayfa acilir acilmaz, kullanici daha dokunmadan arka planda hazirlanir
+const FIRE_SR = 44100, FIRE_PCM = [];
+setTimeout(() => { FIRE_PCM[0] = FIRE_PCM[0] || fireLoop(0); }, 400);
+setTimeout(() => { FIRE_PCM[1] = FIRE_PCM[1] || fireLoop(1); }, 700);
+function fireBuf(ctx, k) {
+  const d = FIRE_PCM[k] = FIRE_PCM[k] || fireLoop(k), b = ctx.createBuffer(1, d.length, FIRE_SR);
+  b.copyToChannel ? b.copyToChannel(d, 0) : b.getChannelData(0).set(d); return b;
+}
+class Sound {
+  constructor() { this.ctx = null; this.on = true; this.lastBeat = -1; this.step = 0; this.paused = false; }
+  // iPhone: sessiz (zil) anahtari acikken Web Audio susar. Ses oturumunu "oynatma" yap ve
+  // sessiz bir <audio> dongusu calistir: boylece ses her durumda hoparlorden gelir
+  unmute() {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+    if (!this.tag) {
+      const sr = 8000, n = sr / 2, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+      w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+      const a = this.tag = document.createElement("audio"); a.src = URL.createObjectURL(new Blob([b], {type: "audio/wav"}));
+      a.loop = true; a.setAttribute("playsinline", ""); a.setAttribute("x-webkit-airplay", "deny"); a.preload = "auto";
+    }
+    if (this.tag.paused && !this.paused) { const p = this.tag.play(); if (p && p.catch) p.catch(() => {}); }
+  }
+  init() {
+    this.unmute();
+    if (this.ctx) { if (this.ctx.state !== "running" && !this.paused) this.ctx.resume().catch(() => {}); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    const ctx = this.ctx = new AC(), sr = ctx.sampleRate;
+    // telefon arka plana gidip donunce veya arama/kesinti sonrasi sesi yeniden ac
+    const wake = () => { if (!this.paused && ctx.state !== "running" && document.visibilityState === "visible") ctx.resume().catch(() => {}); };
+    ctx.onstatechange = () => { if (ctx.state === "interrupted") setTimeout(wake, 300); };
+    document.addEventListener("visibilitychange", wake);
+    this.master = ctx.createGain(); this.master.gain.value = this.on ? 0.9 : 0; this.master.connect(ctx.destination);
+    this.noise = ctx.createBuffer(1, sr * 2, sr); const nd = this.noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    // hafif yanki (katedral havasi)
+    const ir = ctx.createBuffer(2, sr * 1.8, sr);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3); }
+    const conv = ctx.createConvolver(); conv.buffer = ir; this.verb = ctx.createGain(); this.verb.gain.value = 0.32; this.verb.connect(conv); conv.connect(this.master);
+    this.music = ctx.createGain(); this.music.gain.value = 0.15; this.music.connect(this.master); this.music.connect(this.verb);
+    this.music2 = ctx.createGain(); this.music2.gain.value = 0; this.music2.connect(this.master); this.music2.connect(this.verb);
+    this.theme = 1;
+    this.sfx = ctx.createGain(); this.sfx.gain.value = 0.85; this.sfx.connect(this.master);
+    this.nextNote = ctx.currentTime + 0.3;
+    // yanma sesi: onceden hesaplanmis, kusursuz donen iki ses katmani (ugultu + citirti).
+    // Her karede yeni ses dugumu olusturulmaz; sadece ses seviyesi yumusakca ayarlanir, boylece agir karelerde bile takilmaz
+    const bed = ctx.createBufferSource(); bed.buffer = fireBuf(ctx, 0); bed.loop = true;
+    this.bedG = ctx.createGain(); this.bedG.gain.value = 0; bed.connect(this.bedG).connect(this.sfx);
+    const crk = ctx.createBufferSource(); crk.buffer = fireBuf(ctx, 1); crk.loop = true;
+    this.crkG = ctx.createGain(); this.crkG.gain.value = 0; crk.connect(this.crkG).connect(this.sfx);
+    this.bedV = this.crkV = 0;
+    // donus ruzgari: mektubun donus hiziyla birebir artip azalir
+    const wind = ctx.createBufferSource(); wind.buffer = this.noise; wind.loop = true;
+    this.windBP = this.filt("bandpass", 400, 1.4); this.windG = ctx.createGain(); this.windG.gain.value = 0;
+    wind.connect(this.windBP).connect(this.windG).connect(this.sfx);
+    bed.start(); crk.start(ctx.currentTime, 1.7); wind.start();
+    if (ctx.state !== "running") ctx.resume();
+  }
+  setOn(v) { this.on = v; if (this.master) this.master.gain.setTargetAtTime(v ? 0.9 : 0, this.ctx.currentTime, 0.08); }
+  setPaused(p) { this.paused = p; if (this.ctx) (p ? this.ctx.suspend() : this.ctx.resume()).catch(() => {}); if (this.tag) p ? this.tag.pause() : this.unmute(); }
+  src(when, dur) { const s = this.ctx.createBufferSource(); s.buffer = this.noise; s.loop = true; s.start(when, Math.random() * 1.6, dur); return s; }
+  env(when, peak, att, dec) { const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(peak, when + att); g.gain.exponentialRampToValueAtTime(0.0001, when + att + dec); return g; }
+  filt(type, f, q = 1) { const b = this.ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; }
+  thump(when, amp) {   // kalp atisi
+    const o = this.ctx.createOscillator(); o.type = "sine";
+    o.frequency.setValueAtTime(78, when); o.frequency.exponentialRampToValueAtTime(36, when + 0.18);
+    o.connect(this.env(when, amp, 0.012, 0.28)).connect(this.sfx); o.start(when); o.stop(when + 0.32);
+    this.src(when, 0.08).connect(this.filt("lowpass", 320)).connect(this.env(when, amp * 0.5, 0.005, 0.06)).connect(this.sfx);
+  }
+  chime() {   // parilti: kucuk, yumusak cin sesleri (yankili)
+    if (!this.ctx || this.ctx.state !== "running") return;
+    const w = this.ctx.currentTime + 0.02;
+    [[1568, 0], [2093, 0.09], [2637, 0.18]].forEach(([f, d]) => {
+      const o = this.ctx.createOscillator(); o.type = "sine"; o.frequency.value = f;
+      const e = this.env(w + d, 0.07, 0.004, 0.9); o.connect(e); e.connect(this.sfx); e.connect(this.verb); o.start(w + d); o.stop(w + d + 1);
+    });
+  }
+  flare(on) {   // kagit yanarak kaybolur (on=0) / yanarak geri gelir (on=1): kisa alev puflemesi ve citirtilar
+    if (!this.ctx || this.ctx.state !== "running") return;
+    const w = this.ctx.currentTime + 0.02, d = on ? 1.1 : 1.6, s = this.src(w, d), f = this.filt("bandpass", 600, 0.8), g = this.ctx.createGain();
+    f.frequency.setValueAtTime(on ? 300 : 1800, w); f.frequency.exponentialRampToValueAtTime(on ? 1800 : 300, w + d);
+    g.gain.setValueAtTime(0.0001, w); g.gain.exponentialRampToValueAtTime(0.2, w + (on ? 0.5 : 0.15)); g.gain.exponentialRampToValueAtTime(0.0001, w + d);
+    s.connect(f).connect(g).connect(this.sfx);
+    for (let k = 0; k < 9; k++) { const q = w + Math.random() * d * 0.85; this.src(q, 0.02).connect(this.filt("highpass", 2500 + 3000 * Math.random())).connect(this.env(q, 0.05 + 0.08 * Math.random(), 0.001, 0.015)).connect(this.sfx); }
+  }
+  scatter() {   // cicek parcalanip dagilirken: inen parilti yagmuru ve sonen ruzgar
+    if (!this.ctx || this.ctx.state !== "running") return;
+    const w = this.ctx.currentTime + 0.03, s = this.src(w, 2.8), f = this.filt("bandpass", 3000, 1.2), g = this.ctx.createGain();
+    f.frequency.setValueAtTime(3200, w); f.frequency.exponentialRampToValueAtTime(350, w + 2.6);
+    g.gain.setValueAtTime(0.0001, w); g.gain.exponentialRampToValueAtTime(0.16, w + 0.25); g.gain.exponentialRampToValueAtTime(0.0001, w + 2.8);
+    s.connect(f).connect(g); g.connect(this.sfx); g.connect(this.verb);
+    const sc = [2637, 2349, 2093, 1760, 1568, 1319, 1175, 1047, 880, 784];
+    sc.forEach((fr, k) => { const q = w + k * 0.13 + Math.random() * 0.04, o = this.ctx.createOscillator(); o.type = "sine"; o.frequency.value = fr;
+      const e = this.env(q, 0.045 * (1 - k / 14), 0.003, 0.7); o.connect(e); e.connect(this.sfx); e.connect(this.verb); o.start(q); o.stop(q + 0.8); });
+  }
+  gather() {   // parcalar yeniden toplanirken: yukselen, ters akan parilti
+    if (!this.ctx || this.ctx.state !== "running") return;
+    const w = this.ctx.currentTime + 0.03, s = this.src(w, 2.2), f = this.filt("bandpass", 400, 1.2), g = this.ctx.createGain();
+    f.frequency.setValueAtTime(400, w); f.frequency.exponentialRampToValueAtTime(3400, w + 2);
+    g.gain.setValueAtTime(0.0001, w); g.gain.exponentialRampToValueAtTime(0.13, w + 1.7); g.gain.exponentialRampToValueAtTime(0.0001, w + 2.2);
+    s.connect(f).connect(g); g.connect(this.sfx); g.connect(this.verb);
+    const sc = [784, 880, 1047, 1175, 1319, 1568, 1760, 2093];
+    sc.forEach((fr, k) => { const q = w + 0.4 + k * 0.17, o = this.ctx.createOscillator(); o.type = "sine"; o.frequency.value = fr;
+      const e = this.env(q, 0.03 + 0.03 * k / 8, 0.004, 0.8); o.connect(e); e.connect(this.sfx); e.connect(this.verb); o.start(q); o.stop(q + 0.9); });
+  }
+  rustle() {   // kagit hisirtisi
+    if (!this.ctx || this.ctx.state !== "running") return;
+    const w = this.ctx.currentTime;
+    for (let k = 0; k < 3; k++) this.src(w + k * 0.06, 0.12).connect(this.filt("bandpass", 2400 + 1600 * Math.random(), 0.9)).connect(this.env(w + k * 0.06, 0.18, 0.01, 0.1)).connect(this.sfx);
+  }
+  whoosh(when, dur = 2.6) {   // alevlenme
+    const s = this.src(when, dur), f = this.filt("lowpass", 200, 0.7), g = this.ctx.createGain();
+    f.frequency.setValueAtTime(200, when); f.frequency.exponentialRampToValueAtTime(2600, when + 0.9); f.frequency.exponentialRampToValueAtTime(500, when + dur);
+    g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(0.55, when + 0.6); g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    s.connect(f).connect(g).connect(this.sfx);
+  }
+  bell(when, freq, v) {   // muzik kutusu / can
+    for (const [m, a, d] of [[1, 1, 2.2], [2.01, 0.35, 1.2], [3.98, 0.12, 0.6]]) {
+      const o = this.ctx.createOscillator(); o.type = "sine"; o.frequency.value = freq * m;
+      o.connect(this.env(when, v * a, 0.004, d)).connect(this.music); o.start(when); o.stop(when + d + 0.05);
+    }
+  }
+  sleigh(when, v) {   // kizak cingiraklari
+    for (let k = 0; k < 6; k++) this.src(when + k * 0.07, 0.06).connect(this.filt("highpass", 6500)).connect(this.env(when + k * 0.07, v * (1 - k / 7), 0.003, 0.05)).connect(this.music);
+  }
+  pad(when, notes, dur, v) {   // cicek temasi: yumusak, genis akor
+    const lp = this.filt("lowpass", 900, 0.5), g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(v, when + 1.2); g.gain.setValueAtTime(v, when + dur - 0.4); g.gain.exponentialRampToValueAtTime(0.0001, when + dur + 1.6);
+    lp.connect(g).connect(this.music2);
+    for (const m of notes) for (const det of [-6, 6]) {
+      const o = this.ctx.createOscillator(); o.type = "triangle"; o.frequency.value = 440 * Math.pow(2, (m - 69) / 12); o.detune.value = det;
+      o.connect(lp); o.start(when); o.stop(when + dur + 1.8);
+    }
+  }
+  bell2(when, freq, v) {   // celesta
+    for (const [m, a, d] of [[1, 1, 1.8], [3, 0.18, 0.5]]) {
+      const o = this.ctx.createOscillator(); o.type = "sine"; o.frequency.value = freq * m;
+      o.connect(this.env(when, v * a, 0.006, d)).connect(this.music2); o.start(when); o.stop(when + d + 0.05);
+    }
+  }
+  update(st, dt) {
+    if (!this.ctx || this.ctx.state !== "running") return;
+    const now = this.ctx.currentTime, mf = n => 440 * Math.pow(2, (n - 69) / 12);
+    // tema gecisi: mektupta karanlik muzik kutusu, cicek gelince romantik celesta + yumusak akorlar
+    if (st.theme !== this.theme) {
+      this.theme = st.theme;
+      this.music.gain.setTargetAtTime(st.theme === 1 ? 0.15 : 0, now, 0.9);
+      this.music2.gain.setTargetAtTime(st.theme === 2 ? 0.2 : 0, now, 1.2);
+    }
+    // notalar 1.2 sn onceden planlanir: agir bir karede bile ses takilmaz
+    if (this.nextNote < now) this.nextNote = now + 0.05;
+    while (this.nextNote < now + 1.2) {
+      const k = this.step++;
+      if (this.theme === 1) {   // Lam - Fa - Do - Mi
+        const chords = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [52, 56, 59]], pat = [0, 1, 2, 1, 2, 1, 0, 1];
+        const bar = (k >> 3) % 4, i = k % 8, ch = chords[bar];
+        this.bell(this.nextNote, mf(ch[pat[i]] + 12 + (i === 4 ? 12 : 0)), i === 0 ? 0.5 : 0.3);
+        if (i === 0) this.bell(this.nextNote, mf(ch[0] - 12), 0.35);
+        if (i === 0 && bar % 2 === 0) this.sleigh(this.nextNote, 0.12);
+        this.nextNote += 0.38;
+      } else {                  // Fa maj7 - Mi m7 - Re m7 - Do maj7
+        const chords = [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]];
+        const mel = [3, -1, 2, 1, -1, 2, 0, -1], bar = (k >> 3) % 4, i = k % 8, ch = chords[bar];
+        if (i === 0) { this.pad(this.nextNote, ch, 8 * 0.5, 0.05); this.bell2(this.nextNote, mf(ch[0] - 12), 0.3); }
+        if (mel[i] >= 0) this.bell2(this.nextNote, mf(ch[mel[i]] + 24), i === 0 ? 0.42 : 0.3);
+        if (i === 4 && bar === 3) this.sleigh(this.nextNote, 0.06);
+        this.nextNote += 0.5;
+      }
+    }
+    // kalp atisi, kalbin goruntusuyle ayni anda
+    if (st.heart) {
+      const n = Math.floor(st.tt / BEAT);
+      if (n !== this.lastBeat) {
+        this.lastBeat = n; const w = now + Math.max(0, 0.03 * BEAT - (st.tt - n * BEAT));
+        this.thump(w, 0.9); this.thump(w + 0.19 * BEAT, 0.55);
+      }
+    }
+    const wv = Math.min(1, st.wind || 0);
+    this.windG.gain.setTargetAtTime(0.5 * wv * wv, now, 0.05);
+    this.windBP.frequency.setTargetAtTime(280 + 1100 * wv, now, 0.05);
+    // yanma: alev siddetine gore iki katmanin seviyesi (yalnizca degisince ayarlanir)
+    const fi = Math.min(1, st.fire || 0); let bv = 0.75 * Math.sqrt(fi); let cv = Math.min(1, 0.9 * Math.min(1, st.crackle) + 0.3 * fi);
+    if (Math.abs(bv - this.bedV) > 0.008 || (bv < 0.008 && this.bedV)) { bv < 0.008 && (bv = 0); this.bedV = bv; this.bedG.gain.setTargetAtTime(bv, now, 0.18); }
+    if (Math.abs(cv - this.crkV) > 0.008 || (cv < 0.008 && this.crkV)) { cv < 0.008 && (cv = 0); this.crkV = cv; this.crkG.gain.setTargetAtTime(cv, now, 0.12); }
+  }
+}
+
+// ---------------------------------------------------------------- etkilesim ve dongu
+const cv = document.getElementById("c");
+const renderer = new Renderer(cv);
+const bq = new Bouquet();
+const bufA = bq.newBuf(), bufB = bq.newBuf();
+const letter = new Letter();
+const sound = new Sound(); let soundWanted = true;
+const note = new Note(); note.onSpark = () => sound.chime(); note.onBurn = on => sound.flare(on);
+// not kagidi: tiklayinca seffaf halde ekranin onune gelir, cicek arkada gorunmeye devam eder
+const noteEl = document.getElementById("note"), notePP = noteEl.querySelector(".pp");
+const noteFrom = () => { const h = note.hit || note.lastHit || {x: innerWidth * 0.9, y: innerHeight * 0.3}; return `translate(${(h.x - innerWidth / 2).toFixed(0)}px, ${(h.y - innerHeight / 2).toFixed(0)}px) scale(.14) rotateY(70deg) rotateZ(-10deg)`; };
+let noteTm = 0, noteAt = 0;
+const openNote = () => {
+  if (note.isOpen) return; clearTimeout(noteTm); noteAt = performance.now();
+  notePP.style.transition = "none"; notePP.style.transform = noteFrom(); notePP.style.opacity = "0.2"; noteEl.hidden = false; note.isOpen = true;
+  requestAnimationFrame(() => requestAnimationFrame(() => { notePP.style.transition = ""; notePP.style.transform = "rotateZ(-1.2deg)"; notePP.style.opacity = "1"; }));
+  sound.rustle();
+};
+const closeNote = () => {
+  if (!note.isOpen || noteEl.hidden) return;
+  notePP.style.transform = noteFrom(); notePP.style.opacity = "0"; sound.rustle();
+  noteTm = setTimeout(() => { noteEl.hidden = true; note.isOpen = false; }, 900);
+};
+noteEl.addEventListener("click", e => { e.stopPropagation(); if (performance.now() - noteAt > 450) closeNote(); });   // dokunmatikte acan dokunusun tiklamasi hemen kapatmasin
+noteEl.addEventListener("pointerdown", e => e.stopPropagation());
+// sag ust: menu (asagi acilir) ve ipucu (i) dugmesi
+const menu = document.getElementById("menu"), menuBtn = document.getElementById("menuBtn"), infoBtn = document.getElementById("info");
+const item = act => menu.querySelector(`[data-act="${act}"]`);
+const setItem = (act, icon, label) => { const b = item(act); b.firstElementChild.textContent = icon; b.lastElementChild.textContent = label; };
+const syncSnd = () => { const on = soundWanted && sound.ctx; setItem("sound", on ? "🔊" : "🔇", on ? "Sesi kapat" : "Sesi aç"); };
+const openMenu = v => { menu.hidden = !v; menuBtn.setAttribute("aria-expanded", v); menuBtn.textContent = v ? "✕" : "☰"; document.body.classList.toggle("menu", v); };
+menuBtn.addEventListener("click", e => { e.stopPropagation(); openMenu(menu.hidden); });
+addEventListener("pointerdown", e => { if (!menu.hidden && !e.target.closest("#ui")) openMenu(false); }, true);
+addEventListener("keydown", e => { if (e.key === "Escape") { openMenu(false); closeNote(); } });
+let hintOn = false; document.getElementById("hint").classList.add("off"); infoBtn.setAttribute("aria-pressed", false);   // ipuclari baslangicta kapali
+infoBtn.addEventListener("click", e => { e.stopPropagation(); hintOn = !hintOn; infoBtn.setAttribute("aria-pressed", hintOn); document.getElementById("hint").classList.toggle("off", !hintOn); });
+// tarayicilar sesi ancak ilk dokunustan sonra acar
+const unlock = e => { if (!soundWanted || (e.target.closest && e.target.closest("#menu"))) return; sound.init(); sound.setOn(true); syncSnd(); };
+["pointerdown", "pointerup", "touchend", "keydown", "click"].forEach(x => addEventListener(x, unlock, true));
+document.getElementById("load").remove();
+
+const cam = {yaw: 0, pitch: INTRO_PITCH, zoom: 1, vy: 0, vp: 0};
+const heartClock = () => tI + tO;   // mektuptaki kalbin ritim saati
+let t = 0, paused = false, dragging = false, lastInput = -1e9, last = performance.now();
+let noteTouch = performance.now(), prevCt = -1; const NOTE_IDLE = 6000;
+const noteWake = () => { noteTouch = performance.now(); };
+addEventListener("pointerdown", noteWake, true); addEventListener("keydown", noteWake, true); addEventListener("wheel", noteWake, {capture: true, passive: true});
+addEventListener("pointermove", e => { if (e.pointerType === "mouse") noteWake(); }, true);
+// sahne: "intro" (mektup) -> "open" (acilis, alev, cicegin dogusu) -> "loop" (buket dongusu)
+let bqWarm = false, prevYaw = 0, windV = 0, snowT = 0, openAt = -1e9;
+let phase = "intro", tI = 0, tO = 0, idleT = IDLE0, yawBase = 0, yawFront = 0, pitchOpen = INTRO_PITCH;
+const pointers = new Map(); let pinch0 = 0, zoom0 = 1;
+const clampPitch = p => Math.min(1.45, Math.max(-0.15, p));
+const locked = () => phase === "open" && tO < OPEN.free && !paused && lastInput < openAt;   // acilis kamerasi otomatik; fareye dokununca kontrol aninda kullaniciya gecer
+// mektubun ekrana sigacagi yakinlastirma
+const introZoom = () => {
+  const {cols, rows, cw, ch} = renderer, asp = ch / cw, K0 = ZOOM * Math.min(rows, cols / asp);
+  return Math.min(0.94 * cols / (EW * K0 * asp), 0.7 * rows / (EH * K0));
+};
+const heartHit = (x, y) => {
+  const h = letter.heartInfo(); if (!h.visible || !renderer.cam) return false;
+  const {cy, sy, cp, sp} = renderer.cam;
+  if (h.nY * cy * cp + h.nZ * -sp > -0.2) return false;   // kalp bize donuk degil
+  const [hx, hy, ppu] = renderer.project(h.x, h.y, h.z);
+  return Math.hypot(x - hx, y - hy) < Math.max(30, ppu * 0.32);
+};
+const openLetter = () => {
+  if (phase !== "intro") return;
+  phase = "open"; tO = 0; openAt = performance.now(); pitchOpen = cam.pitch; yawFront = Math.round(cam.yaw / (2 * Math.PI)) * 2 * Math.PI;
+  cam.vy = cam.vp = 0; lastInput = -1e9; cv.classList.remove("heart"); updateHint(true);
+  if (sound.ctx && sound.ctx.state === "running") { const n = sound.ctx.currentTime; sound.thump(n, 1); sound.whoosh(n + 0.4); }
+};
+const restartIntro = () => {
+  if (note.isOpen) { noteEl.hidden = true; note.isOpen = false; }
+  note.chimed = false; note.vis = note.want = 1; prevCt = -1;
+  phase = "intro"; tI = tO = t = 0; letter.reset(); renderer.heat.fill(0); renderer.heatLive = false; idleT = IDLE0; yawBase = 0;
+  cam.yaw = 0; cam.pitch = INTRO_PITCH; cam.zoom = 1; cam.vy = cam.vp = 0; updateHint(true);
+};
+
+cv.addEventListener("pointerdown", e => {
+  cv.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  // dokunma/tiklama mi, surukleme mi? (tek parmak, kisa, neredeyse hareketsiz)
+  if (pointers.size === 1) gesture = {x: e.clientX, y: e.clientY, t: performance.now(), tap: true};
+  else if (gesture) gesture.tap = false;   // iki parmak = yakinlastirma, dokunma sayilmaz
+  dragging = true; cv.classList.add("drag"); cam.vy = cam.vp = 0; lastInput = performance.now(); idleT = 0;
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom0 = cam.zoom; }
+});
+cv.addEventListener("pointermove", e => {
+  if (e.pointerType === "mouse" && !pointers.size) cv.classList.toggle("heart", phase === "intro" ? heartHit(e.clientX, e.clientY) : note.hitTest(e.clientX, e.clientY));
+  if (!pointers.has(e.pointerId)) return;
+  const [px, py] = pointers.get(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  lastInput = performance.now(); idleT = 0;
+  if (gesture && Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 8) gesture.tap = false;
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    cam.zoom = Math.min(3, Math.max(0.4, zoom0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / (pinch0 || 1)));
+    return;
+  }
+  if (gesture && Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 8) gesture.tap = false;
+  const dx = e.clientX - px, dy = e.clientY - py;
+  cam.yaw += dx * 0.008; cam.pitch = clampPitch(cam.pitch + dy * 0.006);   // fareyle ayni yone doner
+  cam.vy = dx * 0.008; cam.vp = dy * 0.006;
+});
+let gesture = null, tapTimer = 0, lastTapAt = 0;
+const resetCam = () => { cam.yaw = YAW0; cam.pitch = PITCH0; cam.zoom = 1; cam.vy = cam.vp = 0; };
+const up = e => {
+  pointers.delete(e.pointerId);
+  if (pointers.size) return;
+  dragging = false; cv.classList.remove("drag");
+  const g = gesture; gesture = null;
+  if (!g || !g.tap || e.type === "pointercancel" || performance.now() - g.t > 300) return;
+  // mektup: sadece atan kalbe dokunmak acar
+  if (phase === "intro") { if (heartHit(e.clientX, e.clientY)) openLetter(); return; }
+  if (note.hitTest(e.clientX, e.clientY)) { openNote(); return; }
+  // tek dokunma/tiklama: durdur-devam; hizli ikinci dokunma: kamerayi sifirla
+  const now = performance.now();
+  if (now - lastTapAt < 320) { clearTimeout(tapTimer); lastTapAt = 0; resetCam(); }
+  else { lastTapAt = now; tapTimer = setTimeout(togglePause, 320); }
+};
+cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+addEventListener("wheel", e => { e.preventDefault(); cam.zoom = Math.min(3, Math.max(0.4, cam.zoom * Math.exp(-e.deltaY * 0.0012))); lastInput = performance.now(); idleT = 0; }, {passive: false});
+
+// alt bilgi: dokunmatik cihazda mobil, fareli cihazda bilgisayar komutlari; sahneye gore degisir
+const hint = document.getElementById("hint");
+const HINTS = {
+  intro: {touch: "kaydır: mektubu çevir · kalbe dokun: aç", mouse: "sürükle: mektubu çevir · kalbe tıkla: aç"},
+  open: {touch: "", mouse: ""},
+  loop: {touch: "kaydır: döndür · iki parmak: yakınlaş · dokun: durdur · çift dokun: sıfırla",
+         mouse: "sürükle: döndür · tekerlek: yakınlaş · tıkla: durdur · çift tık: sıfırla"},
+};
+let hintMode = matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches ? "touch" : "mouse", hintKey = "";
+const updateHint = force => {
+  const key = phase === "intro" ? "intro" : locked() ? "open" : "loop";
+  if (force || key + hintMode !== hintKey) { hintKey = key + hintMode; hint.textContent = HINTS[key][hintMode]; }
+};
+updateHint(true);
+addEventListener("pointerdown", e => { hintMode = e.pointerType === "touch" || e.pointerType === "pen" ? "touch" : "mouse"; updateHint(); }, true);
+// tarayicinin kendi sayfa yakinlastirmasini engelle: iki parmak sadece modeli yakinlastirsin
+const stop = e => e.preventDefault();
+["gesturestart", "gesturechange", "gestureend"].forEach(x => document.addEventListener(x, stop, {passive: false}));
+document.addEventListener("touchmove", e => { if (e.touches.length > 1 || e.target === cv) e.preventDefault(); }, {passive: false});
+document.addEventListener("touchstart", e => { if (e.touches.length > 1) e.preventDefault(); }, {passive: false});
+let lastTouchEnd = 0;
+document.addEventListener("touchend", e => { if (e.target.closest && e.target.closest("#ui")) return; const n = Date.now(); if (n - lastTouchEnd < 320) e.preventDefault(); lastTouchEnd = n; }, {passive: false});
+const togglePause = () => { paused = !paused; setItem("pause", paused ? "▶" : "❚❚", paused ? "Devam et" : "Durdur"); sound.setPaused(paused); };
+// gorunumu sifirla: mektuptaysa mektubu one cevirir, buketteyse kamerayi baslangica alir
+const resetView = () => {
+  if (phase === "intro") { cam.yaw = Math.round(cam.yaw / (2 * Math.PI)) * 2 * Math.PI; cam.pitch = INTRO_PITCH; cam.zoom = 1; cam.vy = cam.vp = 0; idleT = 0; }
+  else if (!locked()) resetCam();
+};
+const toggleFs = () => {
+  try { document.fullscreenElement || document.webkitFullscreenElement ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen).call(document.documentElement); } catch (e) {}
+};
+// ---- paylasim: sahneyi 9:16 dikey video olarak kaydeder (Instagram hikayesi), sonra telefonun paylas menusuyle gonderir
+const shareEl = document.getElementById("share"), shTxt = document.getElementById("shTxt"), shBar = document.querySelector("#shBar i"), shBtns = document.getElementById("shBtns");
+const shPanel = (txt, prog, btns) => {
+  shareEl.hidden = false; shTxt.textContent = txt; shBar.parentNode.style.display = prog == null ? "none" : ""; if (prog != null) shBar.style.width = (prog * 100).toFixed(1) + "%";
+  shBtns.textContent = "";
+  for (const [label, fn, main] of btns) { const b = document.createElement("button"); b.type = "button"; b.textContent = label; if (main) b.className = "main"; b.onclick = e => { e.stopPropagation(); fn(); }; shBtns.appendChild(b); }
+};
+const shClose = () => { shareEl.hidden = true; };
+shareEl.addEventListener("pointerdown", e => e.stopPropagation());
+let rec = null;
+const pickMime = () => {
+  if (!window.MediaRecorder) return null;
+  for (const m of ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"])
+    if (MediaRecorder.isTypeSupported(m)) return m;
+  return null;
+};
+const shareLink = async () => {
+  const url = location.href.split("#")[0];
+  try { if (navigator.share) { await navigator.share({title: "Siyah gül buketi", url}); return; } } catch (e) { if (e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(url); shPanel("Bağlantı kopyalandı. Instagram hikâyesinde bağlantı çıkartmasına yapıştırabilirsin.", null, [["Tamam", shClose, true]]); }
+  catch (e) { shPanel(url, null, [["Tamam", shClose, true]]); }
+};
+const startRec = () => {
+  const mime = pickMime(), sc = document.createElement("canvas");
+  if (!mime || !sc.captureStream) { shPanel("Bu tarayıcı video kaydını desteklemiyor. Bunun yerine bağlantıyı paylaşabilirsin.", null, [["Bağlantıyı paylaş", shareLink, true], ["Kapat", shClose]]); return; }
+  sc.width = 1080; sc.height = 1920;
+  const g = sc.getContext("2d"), stream = sc.captureStream(30);
+  // ses de videoya eklenir
+  sound.init(); let dest = null;
+  if (sound.ctx && sound.ctx.createMediaStreamDestination) { dest = sound.ctx.createMediaStreamDestination(); sound.master.connect(dest); dest.stream.getAudioTracks().forEach(t => stream.addTrack(t)); }
+  const chunks = [], mr = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: 8e6});
+  mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  // ekran gecici olarak dikey (9:16) cerceveye gecer, video bire bir onu kaydeder
+  document.body.classList.add("story"); renderer.story = true; renderer.resize();
+  if (paused) togglePause();
+  const fromIntro = phase === "intro", t0 = performance.now(), D = fromIntro ? 17.5 : 12;
+  if (fromIntro) { restartIntro(); setTimeout(() => { if (rec && phase === "intro") openLetter(); }, 2200); }
+  const finish = () => {
+    if (!rec) return; rec = null;
+    try { mr.stop(); } catch (e) {}
+    if (dest) try { sound.master.disconnect(dest); } catch (e) {}
+    document.body.classList.remove("story"); renderer.story = false; renderer.resize();
+  };
+  mr.onstop = () => {
+    const ext = mime.includes("mp4") ? "mp4" : "webm", type = mime.split(";")[0];
+    const file = new File(chunks, `siyah-gul-buketi.${ext}`, {type}), url = URL.createObjectURL(file);
+    const save = () => { const a = document.createElement("a"); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); };
+    const canShare = navigator.canShare && navigator.canShare({files: [file]});
+    const share = async () => {
+      try { await navigator.share({files: [file], title: "Siyah gül buketi"}); shClose(); }
+      catch (e) { if (e.name !== "AbortError") save(); }
+    };
+    shPanel(canShare ? "Video hazır! Paylaş'a dokun, Instagram'ı seç, sonra Hikâye'ye gönder." :
+            "Video hazır! İndir, telefonuna at ve Instagram'da hikâye olarak paylaş." + (ext === "webm" ? " (Bu tarayıcı WebM kaydetti; iPhone/Instagram için Safari veya Chrome'un güncel sürümüyle mp4 kaydı daha uyumludur.)" : ""),
+            null, canShare ? [["Paylaş", share, true], ["İndir", save], ["Kapat", shClose]] : [["İndir", save, true], ["Bağlantıyı paylaş", shareLink], ["Kapat", shClose]]);
+  };
+  rec = {
+    frame() {   // her karede: dikey cerceveyi 1080x1920 videoya yerlestir
+      const cvs = renderer.cv, s = Math.min(sc.width / cvs.width, sc.height / cvs.height), w = cvs.width * s, h = cvs.height * s;
+      g.fillStyle = "#000"; g.fillRect(0, 0, sc.width, sc.height); g.imageSmoothingEnabled = true; g.drawImage(cvs, (sc.width - w) / 2, (sc.height - h) / 2, w, h);
+      const p = Math.min(1, (performance.now() - t0) / 1000 / D);
+      shBar.style.width = (p * 100).toFixed(1) + "%";
+      if (p >= 1) finish();
+    }
+  };
+  mr.start(500);
+  shPanel(fromIntro ? "Hikâye videosu kaydediliyor: mektup açılıyor, yanıyor ve çiçek doğuyor…" : "Hikâye videosu kaydediliyor…", 0, [["Bitir", finish, true]]);
+};
+const shareMenu = () => shPanel("Instagram hikâyesi için 9:16 video hazırlayalım mı? Kayıt yaklaşık 15 saniye sürer; ekran o sırada dikey çerçeveye geçer.", null,
+  [["Videoyu kaydet", startRec, true], ["Bağlantıyı paylaş", shareLink], ["Vazgeç", shClose]]);
+const ACTS = {
+  sound: () => { soundWanted = !(soundWanted && sound.ctx); sound.init(); sound.setOn(soundWanted); syncSnd(); },
+  pause: togglePause, reset: resetView, intro: () => restartIntro(), fs: toggleFs, share: () => { if (!rec) shareMenu(); },
+};
+menu.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b) return; e.stopPropagation(); ACTS[b.dataset.act](); if (b.dataset.act !== "sound" && b.dataset.act !== "pause") openMenu(false); });
+const fsItem = () => setItem("fs", "⤢", document.fullscreenElement || document.webkitFullscreenElement ? "Tam ekrandan çık" : "Tam ekran");
+document.addEventListener("fullscreenchange", fsItem); document.addEventListener("webkitfullscreenchange", fsItem);
+if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) item("fs").hidden = true;   // iPhone Safari tam ekran desteklemez
+addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("#ui")) return;
+  if (e.code === "Space") { e.preventDefault(); togglePause(); }
+  else if (e.key === "Enter" && phase === "intro") openLetter();
+  else if (e.key === "r" || e.key === "R") restartIntro();
+  else if (e.key === "0") resetView();
+});
+// boyut / yon degisimi: telefon cevrilince tarayici boyutu gec bildirebilir, birkac kez olcekle
+let rt = []; const onResize = () => { rt.forEach(clearTimeout); rt = [120, 400, 900].map(d => setTimeout(() => renderer.resize(), d)); };
+addEventListener("resize", onResize); addEventListener("orientationchange", onResize);
+if (window.visualViewport) visualViewport.addEventListener("resize", onResize);
+if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener("change", onResize);
+let it; const wake = () => { document.body.classList.remove("idle"); clearTimeout(it); it = setTimeout(() => document.body.classList.add("idle"), phase === "intro" ? 6000 : 3000); };
+["pointermove", "pointerdown", "keydown", "wheel"].forEach(x => addEventListener(x, wake)); wake();
+
+// mektup: bos kalinca hafifce salinir, arada donup arka yuzunu gosterir
+function introCamera(dt) {
+  if (dragging) return;
+  cam.yaw += cam.vy; cam.pitch = clampPitch(cam.pitch + cam.vp); cam.vy *= 0.92; cam.vp *= 0.92;
+  if (paused) return;   // durdurulunca mektup kendi kendine donmez, sadece kullanici dondurur
+  const prev = idleT; idleT += dt;
+  if (prev <= IDLE0 && idleT > IDLE0) yawBase = Math.round(cam.yaw / (2 * Math.PI)) * 2 * Math.PI;
+  if (idleT <= IDLE0) return;
+  const c = idleT - IDLE0, n = Math.floor(c / 15), cc = c - n * 15;
+  const flip = smooth((cc - 6) / 2.5) + smooth((cc - 12) / 2.5);
+  const target = yawBase + 2 * Math.PI * n + Math.PI * flip + 0.16 * Math.sin(tI * 0.7);
+  const k = 1 - Math.exp(-dt * 2.2);
+  cam.yaw += (target - cam.yaw) * k; cam.pitch += (INTRO_PITCH + 0.05 * Math.sin(tI * 0.5) - cam.pitch) * k;
+}
+
+let fpsT = 0, fpsN = 0; window.__fps = 0;
+function step(dt, now) {
+  const run = paused ? 0 : dt;
+  if (phase === "intro") tI += run;
+  else if (phase === "open") { tO += run; t = Math.max(0, tO - OPEN.bloom); if (tO >= OPEN.end) phase = "loop"; }
+  else t += run;
+  let zmul = 1;
+  if (phase === "intro") { introCamera(dt); zmul = introZoom(); }
+  else if (phase === "open" && tO < OPEN.free) {
+    const e = smooth((tO - OPEN.cam0) / (OPEN.cam1 - OPEN.cam0));
+    zmul = introZoom() + (1 - introZoom()) * e;
+    if (locked()) {   // kullanici dokunmadikca sinematik acilis kamerasi
+      const k = 1 - Math.exp(-dt * 3);
+      yawFront += run * 2 * Math.PI / 40 * smooth((tO - 4) / 2);
+      cam.yaw += (yawFront - cam.yaw) * k;
+      const tp = pitchOpen + (PITCH0 - pitchOpen) * e;
+      cam.pitch += (tp - cam.pitch) * (Math.abs(tp - cam.pitch) < 0.002 ? 1 : k * 1.5);
+      cam.zoom += (1 - cam.zoom) * k;
+    } else if (!dragging) { cam.yaw += cam.vy; cam.pitch = clampPitch(cam.pitch + cam.vp); cam.vy *= 0.92; cam.vp *= 0.92; }
+  } else if (!dragging) {
+    // birakinca hafif atalet, bir sure dokunulmazsa yavasca kendi doner
+    cam.yaw += cam.vy; cam.pitch = clampPitch(cam.pitch + cam.vp);
+    cam.vy *= 0.92; cam.vp *= 0.92;
+    if (now - lastInput > 4000 && !paused) cam.yaw += dt * 2 * Math.PI / 40;
+  }
+  updateHint();
+  // kosedeki kagit: bir sure dokunulmazsa yanarak kaybolur, ekrana basilinca yanarak geri gelir
+  { const np = note.progress(phase, tO); if (np == null || np < 1) noteTouch = performance.now();
+    note.fade(dt, note.isOpen || performance.now() - noteTouch < NOTE_IDLE ? 1 : 0); }
+  // cicek her dagilip yeniden toplandiginda bir ses
+  if (phase !== "intro" && t > 0 && !paused) {
+    const ct = ((t % PERIOD) + PERIOD) % PERIOD;
+    if (prevCt >= 0) { if (prevCt < T_HOLD_END && ct >= T_HOLD_END) sound.scatter(); else if (ct < prevCt) sound.gather(); }
+    prevCt = ct;
+  } else if (phase === "intro") prevCt = -1;
+  if (phase !== "loop" && !bqWarm && !bq.warm()) { bqWarm = true; bq.scene(3, bufA, bufB, false); }   // ilk cicek karesi de onceden isinsin
+  { const {cols, rows, cw, ch} = renderer, asp = ch / cw, K = ZOOM * Math.min(rows, cols / asp) * cam.zoom * zmul;
+    letter.res = [Math.max(40, Math.min(TW, Math.round(EW * K * asp))), Math.max(26, Math.min(TH, Math.round(EH * K)))]; }
+  letter.update(phase, tI, tO, run, cam.yaw, cam.pitch); letter.paused = paused; letter.rdt = dt;
+  // mektubun donus hizi (ruzgar sesi icin), titremesin diye yumusatilir
+  const yv = Math.abs(cam.yaw - prevYaw) / Math.max(dt, 1e-3); prevYaw = cam.yaw;
+  windV += (Math.min(1, yv / 2.2) - windV) * Math.min(1, dt * 12);
+  if (!paused) {
+    sound.update({tt: tI + tO, heart: phase === "intro" && letter.heartA > 0.5, theme: phase === "loop" || (phase === "open" && tO > 3.2) ? 2 : 1,
+                  crackle: phase === "intro" ? (letter.burn > 0.001 ? 0.2 : 0) : phase === "open" && letter.burn > 0.001 ? 1 - smooth((letter.burn - 1.0) / 0.2) : 0,
+                  fire: phase === "open" ? letter.fireLevel : 0, wind: phase === "intro" ? windV : 0}, run);
+  }
+  let parts = [];
+  if (phase === "open" && tO >= OPEN.bloom) {
+    // cicek alevlerin icinden dogar: kucukten buyur, zarfin icinden one cikar
+    parts = bq.scene(t, bufA, bufB, false);
+    const e = smooth((tO - 1.6) / 4.2);
+    const oy = 0.12 - 0.67 * smooth((tO - 1.2) / 1.6) + 0.55 * smooth((tO - 6.3) / 1.2);
+    bufA.xf = [0.32 + 0.68 * e, 0, oy, 0.2 * (1 - e)];
+  } else if (phase === "loop") { bufA.xf = null; parts = bq.scene(t, bufA, bufB, t >= PERIOD); }
+  parts = parts.concat(letter.parts());
+  renderer.render(parts, cam.yaw, cam.pitch, cam.zoom * zmul, {env: letter.active ? letter : null, overlay: R => { note.draw(R, note.progress(phase, tO), run); }, fire: letter.fire, dt: paused ? 0 : dt,
+    snow: {t: snowT += run, yaw: cam.yaw, pitch: cam.pitch, a: phase === "intro" ? smooth(tI / 1.5) : 1}});
+  if (rec) rec.frame();
+}
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (!window.__manual) step(dt, now);
+  fpsN++; if (now - fpsT > 1000) { window.__fps = fpsN * 1000 / (now - fpsT); fpsT = now; fpsN = 0; }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__debug = {note, noteIdle: v => { noteTouch = performance.now() - v; }, sound, bq, renderer, cam, letter, step, openLetter, restartIntro, heartHit, get phase() { return phase; }, get tO() { return tO; }, get tI() { return tI; }, get t() { return t; }};
+}
+</script>
+</body>
+</html>
